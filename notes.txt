@@ -1,0 +1,4 @@
+-- make consistency --  19-10-2025
+-- change ui
+-- minute details
+-- seasons and episode backend and frontend

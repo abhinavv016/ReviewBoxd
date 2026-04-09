@@ -131,6 +131,7 @@ export default async function ContentPage({
                                         title: content.title || content.name,
                                         poster_path: content.poster_path,
                                         media_type: media_type,
+                                        release_date: content.release_date
                                     }}
                                 />
                             )}

@@ -3,16 +3,17 @@ import EyeIcon from "@/icons/eyeIcon";
 import HeartIcon from "@/icons/heartIcon";
 import StarIcon from "@/icons/starIcon";
 import WatchLaterIcon from "@/icons/watchLaterIcon";
-import SeasonsComp from "../Carousal/seasonsComp";
 import { AnimatePresence } from "framer-motion";
-import { useUiState } from "@/app/store/useStore";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+import Review from "../reviewLog/Review";
 
 interface Media {
     id: string;
     media_type: string;
     title: string;
     poster_path: string;
+    release_date: string
 }
 
 interface WatchSeriesProps {
@@ -20,7 +21,7 @@ interface WatchSeriesProps {
 }
 
 export default function WatchedSeries({ media }: WatchSeriesProps) {
-    const { isVisible, open, close } = useUiState();
+    const [isReviewVisible, setIsReviewVisible] = useState(false);
     const pathname = usePathname();
     const base = "http://localhost:3000";
 
@@ -30,6 +31,8 @@ export default function WatchedSeries({ media }: WatchSeriesProps) {
         alert("Copied to clipboard")
     }
 
+    const handleOpenReview = () => setIsReviewVisible(true)
+    const handleCloseReview = () => setIsReviewVisible(false)
     return (
         <>
             <div className="relative">
@@ -98,12 +101,6 @@ export default function WatchedSeries({ media }: WatchSeriesProps) {
                 </div>
 
                 <div className="border-t border-slate-100 w-full mt-1"></div>
-                <div
-                    onClick={open}
-                    className="flex justify-center items-center text-sm h-8 w-full hover:text-[#8FA1B9] cursor-pointer"
-                >
-                    Seasons
-                </div>
 
                 <div className="border-t border-slate-100 w-full"></div>
                 <div className="flex justify-center items-center text-sm h-8 w-full hover:text-[#8FA1B9] cursor-pointer">
@@ -111,7 +108,8 @@ export default function WatchedSeries({ media }: WatchSeriesProps) {
                 </div>
 
                 <div className="border-t border-slate-100 w-full"></div>
-                <div className="flex justify-center items-center text-sm h-8 w-full hover:text-[#8FA1B9] cursor-pointer">
+                <div onClick={handleOpenReview}
+                className="flex justify-center items-center text-sm h-8 w-full hover:text-[#8FA1B9] cursor-pointer">
                     Review or log
                 </div>
 
@@ -125,15 +123,8 @@ export default function WatchedSeries({ media }: WatchSeriesProps) {
                     Share
                 </div>
             </div>
-
             <AnimatePresence>
-                {isVisible && (
-                    <SeasonsComp
-                        onClose={close}
-                        media_type={media.media_type}
-                        id={media.id}
-                    />
-                )}
+                {isReviewVisible && <Review onClose={handleCloseReview} media={media}  />}
             </AnimatePresence>
         </>
     );

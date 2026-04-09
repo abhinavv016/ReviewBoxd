@@ -1,6 +1,5 @@
 export default function Lists(){
     return <div>
-        hello motherfucker
-        
+        Site in maintenance...
     </div>
 }

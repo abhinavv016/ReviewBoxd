@@ -75,7 +75,10 @@ export async function GET(req: NextRequest) {
             where: { userId },
             include: {
                 media: true
-            }
+            },
+            orderBy: {
+                watchedAt: "desc",
+            },
         })
 
         return NextResponse.json({ watchedMovie })

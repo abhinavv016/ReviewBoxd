@@ -1,18 +1,18 @@
-// import { prisma } from "@/lib/prisma";
+import { prisma } from "@/lib/prisma";
 
-// export async function getRecentReviews() {
-//   const recentReviews = await prisma.reviews.findMany({
-//     where: {
-//       content: { not: "" },
-//     },
-//     orderBy: { createdAt: "desc" },
-//     distinct: ["mediaId"],
-//     take: 10,
-//     include: {
-//       media: true,
-//       user: true
-//     },
-//   });
+export async function getRecentReviews() {
+    const recentReviews = await prisma.reviews.findMany({
+        where: {
+            content: { not: "" },
+        },
+        orderBy: { createdAt: "desc" },
+        distinct: ["mediaId"],
+        take: 5,
+        include: {
+            media: true,
+            user: true
+        },
+    });
 
-//   return recentReviews;
-// }
+    return recentReviews;
+}

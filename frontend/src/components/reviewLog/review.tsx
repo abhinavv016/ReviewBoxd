@@ -1,3 +1,4 @@
+import Series from "@/app/(routes)/(dropdown)/series/[id]/page";
 import HeartIcon from "@/icons/activityIcon/heartIcon";
 import CrossIcons from "@/icons/crossIcon";
 import StarIcon from "@/icons/starIcon";
@@ -12,9 +13,16 @@ interface Movie {
     release_date: string;
 }
 
+interface Series {
+    id: string;
+    title: string;
+    poster_path: string;
+    release_date: any;
+}
+
 interface ReviewProps {
     onClose: () => void;
-    media: Movie;
+    media: Movie | Series;
 }
 
 export default function Review({ onClose, media }: ReviewProps) {

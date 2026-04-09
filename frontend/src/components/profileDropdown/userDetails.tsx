@@ -17,11 +17,7 @@ export default function UserDetails() {
         { label: "Films", path: `/films/${username}` },
         { label: "Diary", path: `/diary/${username}` },
         { label: "Reviews", path: `/reviews/${username}` },
-        { label: "Watchlist", path: `/watchlist/${username}` },
-        { label: "Lists", path: `/lists/${username}` },
-        { label: "Likes", path: `/likes/${username}` },
-        { label: "Networks", path: `/networks/${username}` },
-        { label: "Settings", path: `/settings` },
+        { label: "Watchlist", path: `/watchlist/${username}` }
     ];
 
     const handleNavigation = (path: string | null) => {

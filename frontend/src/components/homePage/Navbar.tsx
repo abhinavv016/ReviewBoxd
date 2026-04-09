@@ -30,9 +30,8 @@ export default function Navbar() {
                     </>
                 )}
 
-                <a className="hover:text-[#D7E0E8]" href="/films">FILMS</a>
-                <a className="hover:text-[#D7E0E8]" href="/shows">SHOWS</a>
-                <a className="hover:text-[#D7E0E8]" href="/lists">LISTS</a>
+                <a className="hover:text-[#D7E0E8]" href="/films">Movies</a>
+                <a className="hover:text-[#D7E0E8]" href="/shows">Series</a>
                 <SearchPage />
             </div>
         </div>
