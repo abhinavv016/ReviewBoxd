@@ -1,6 +1,7 @@
-"use client"
+"use client";
+
 import CrossIcons from "@/icons/crossIcon";
-import { Checkbox } from "@/components/ui/checkbox"
+import { Checkbox } from "@/components/ui/checkbox";
 import axios from "axios";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
@@ -14,6 +15,7 @@ interface AccountProps {
 export default function CreateAccount({ onClose }: AccountProps) {
     const [form, setForm] = useState({ username: "", email: "", password: "" });
     const [loading, setLoading] = useState(false);
+    const [termsAccepted, setTermsAccepted] = useState(false);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setForm({ ...form, [e.target.name]: e.target.value });
@@ -29,11 +31,11 @@ export default function CreateAccount({ onClose }: AccountProps) {
         try {
             setLoading(true);
             const res = await axios.post("/api/auth/signup", form);
-            alert(res.data.message || "Account created successfully!");
+            alert(res.data?.message || "Account created successfully!");
             onClose();
-        } catch (err: any) {
+        } catch (err: unknown) {
             console.error(err);
-            if (err.response?.data?.error) {
+            if (axios.isAxiosError(err) && err.response?.data?.error) {
                 alert(err.response.data.error);
             } else {
                 alert("Something went wrong!");
@@ -45,93 +47,119 @@ export default function CreateAccount({ onClose }: AccountProps) {
 
     return (
         <motion.div
-            className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60"
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
             key="modal"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={handleOverlayClick}
         >
-            <div className="w-[420px] h-[549px] shadow-2xl bg-[#3B3D54] rounded-lg relative">
-                <div className="ml-10">
-                    <div className=" flex items-center my-6 text-[#99A9BB] ">
-                        JOIN REVIEWBOXD
-                        <button className="ml-45 cursor-pointer" onClick={onClose}>
-                            <CrossIcons />
-                        </button>
+            <div className="w-full max-w-md bg-[#2C3440] border border-white/15 p-6 sm:p-7 rounded-xl shadow-2xl relative text-white max-h-[92vh] overflow-y-auto">
+                {/* Close Button */}
+                <button
+                    type="button"
+                    className="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors cursor-pointer p-1"
+                    onClick={onClose}
+                    aria-label="Close"
+                >
+                    <CrossIcons />
+                </button>
+
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight mb-5">
+                    Join Reviewboxd
+                </h2>
+
+                <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+                    <div>
+                        <label htmlFor="email" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                            Email address
+                        </label>
+                        <input
+                            type="email"
+                            name="email"
+                            id="email"
+                            value={form.email}
+                            onChange={handleChange}
+                            className="w-full text-sm font-medium px-3.5 py-2.5 bg-[#1E252F] border border-white/10 rounded-md focus:outline-none focus:ring-2 focus:ring-[#04AB1D] text-white"
+                            required
+                        />
                     </div>
-                    <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
-                        <div>
-                            <label htmlFor="email" className="block text-sm font-medium text-[#99A9BB] h-6 ">
-                                Email address
-                            </label>
-                            <input
-                                type="text"
-                                name="email"
-                                id="email"
-                                value={form.email}
-                                onChange={handleChange}
-                                className="h-[31px] w-[348px] p-3 bg-[#CCDCEE] rounded-[3px] mb-5 text-black"
+
+                    <div>
+                        <label htmlFor="username" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                            Username
+                        </label>
+                        <input
+                            type="text"
+                            name="username"
+                            id="username"
+                            value={form.username}
+                            onChange={handleChange}
+                            className="w-full text-sm font-medium px-3.5 py-2.5 bg-[#1E252F] border border-white/10 rounded-md focus:outline-none focus:ring-2 focus:ring-[#04AB1D] text-white"
+                            required
+                        />
+                    </div>
+
+                    <div>
+                        <label htmlFor="password" className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                            Password
+                        </label>
+                        <input
+                            type="password"
+                            name="password"
+                            id="password"
+                            value={form.password}
+                            onChange={handleChange}
+                            className="w-full text-sm font-medium px-3.5 py-2.5 bg-[#1E252F] border border-white/10 rounded-md focus:outline-none focus:ring-2 focus:ring-[#04AB1D] text-white"
+                            required
+                        />
+                    </div>
+
+                    <div className="flex items-start gap-2.5 mt-1">
+                        <div className="pt-0.5">
+                            <Checkbox
+                                id="terms"
+                                checked={termsAccepted}
+                                onCheckedChange={(checked) => setTermsAccepted(Boolean(checked))}
                             />
                         </div>
-                        <div>
-                            <label htmlFor="username" className="block text-sm font-medium text-[#99A9BB] h-6">
-                                Username
-                            </label>
-                            <input
-                                type="text"
-                                name="username"
-                                id="username"
-                                value={form.username}
-                                onChange={handleChange}
-                                className="h-[31px] w-[190px] p-3 bg-[#CCDCEE] rounded-[3px] mb-5 text-black"
-                            />
-                        </div>
-                        <div>
-                            <label htmlFor="password" className="block text-sm font-medium text-[#99A9BB] h-6">
-                                Password
-                            </label>
-                            <input
-                                type="password"
-                                name="password"
-                                id="password"
-                                value={form.password}
-                                onChange={handleChange}
-                                className="h-[31px] w-[190px] p-3 bg-[#CCDCEE] rounded-[3px] mb-5 text-black"
-                            />
-                        </div>
-                        <div className="flex items-center">
-                            <Checkbox />
-                            <div className="text-sm mx-3 text-[#99A9BB]">
-                                By continuing, I confirm that I accept the
-                                <a href="/legal" className="text-white hover:text-[#40BCF4]"> Terms of Service </a>
-                                and consent to the use of my personal data.
-                            </div>
+                        <label htmlFor="terms" className="text-xs text-slate-400 leading-snug cursor-pointer">
+                            I accept the{" "}
+                            <span className="text-white hover:underline">Terms of Service</span>{" "}
+                            and consent to the use of my personal data.
+                        </label>
+                    </div>
+
+                    <div className="flex flex-col gap-3 mt-3">
+                        <button
+                            type="submit"
+                            className="w-full bg-[#04AB1D] hover:bg-[#008814] py-2.5 px-4 text-white font-bold rounded-md shadow transition-colors cursor-pointer text-sm"
+                            disabled={loading}
+                        >
+                            {loading ? "CREATING ACCOUNT..." : "SIGN UP"}
+                        </button>
+
+                        <div className="flex items-center my-1">
+                            <div className="flex-1 h-px bg-white/10"></div>
+                            <span className="px-3 text-xs text-slate-400">OR</span>
+                            <div className="flex-1 h-px bg-white/10"></div>
                         </div>
 
-                        <div className="flex items-center gap-5 mt-25">
-                            <button
-                                type="submit"
-                                className="w-[84px] h-[29px] text-white bg-[#04AB1D] font-extrabold rounded-md cursor-pointer hover:bg-[#009D1A] border-[#4ef066] border-t-1 flex justify-center items-center"
-                                disabled={loading}>
-                                {loading ? "SIGN UP" : "SIGN UP"}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => signIn("google", {
-                                    prompt: "select_account",
-                                    callbackUrl: "/",
-                                    redirect: true
-                                })}
-                                className="flex items-center cursor-pointer justify-center gap-2 w-50 h-9 ml-2 bg-white text-black rounded-sm shadow hover:bg-gray-200"
-                            >
-                                <FcGoogle size={25} />
-                                <span>Sign in with Google</span>
-                            </button>
-                        </div>
-                    </form>
-                </div>
+                        <button
+                            type="button"
+                            onClick={() => signIn("google", {
+                                prompt: "select_account",
+                                callbackUrl: "/",
+                                redirect: true
+                            })}
+                            className="flex items-center justify-center gap-2.5 w-full py-2.5 px-4 bg-white hover:bg-gray-100 text-black font-semibold rounded-md shadow transition-colors cursor-pointer text-sm"
+                        >
+                            <FcGoogle size={22} />
+                            <span>Sign up with Google</span>
+                        </button>
+                    </div>
+                </form>
             </div>
         </motion.div>
-    )
+    );
 }

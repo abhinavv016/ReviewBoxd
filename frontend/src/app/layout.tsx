@@ -17,7 +17,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="relative min-h-screen bg-black" suppressHydrationWarning>
+      <body className="relative min-h-screen bg-black pb-20 sm:pb-14 overflow-x-hidden" suppressHydrationWarning>
         <BackgroundWrapper>
           <Providers>
             <Navbar/>
