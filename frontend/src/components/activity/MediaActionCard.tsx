@@ -34,6 +34,7 @@ export default function MediaActionCard({ media, initialStatus }: MediaActionCar
     const [inWatchlist, setInWatchlist] = useState(initialStatus?.inWatchlist ?? false);
     const [rating, setRating] = useState<number | null>(initialStatus?.rating ?? null);
     const [reviewContent, setReviewContent] = useState(initialStatus?.reviewContent ?? "");
+    const [watchedDate, setWatchedDate] = useState<string | null>(initialStatus?.watchedAt ?? null);
 
     const [busyAction, setBusyAction] = useState<string | null>(null);
     const [isReviewVisible, setIsReviewVisible] = useState(false);
@@ -46,6 +47,7 @@ export default function MediaActionCard({ media, initialStatus }: MediaActionCar
         setInWatchlist(initialStatus.inWatchlist);
         setRating(initialStatus.rating);
         setReviewContent(initialStatus.reviewContent);
+        setWatchedDate(initialStatus.watchedAt);
     }, [initialStatus]);
 
     const handleToggleWatched = async () => {
@@ -192,6 +194,7 @@ export default function MediaActionCard({ media, initialStatus }: MediaActionCar
                     title: media.title,
                     poster_path: media.poster_path,
                     media_type: media.media_type,
+                    release_date: media.release_date || null,
                     rating: nextRating,
                 }),
             });
@@ -341,9 +344,11 @@ export default function MediaActionCard({ media, initialStatus }: MediaActionCar
                         media={media}
                         initialRating={rating}
                         initialContent={reviewContent}
-                        onSaved={({ rating: savedRating, content: savedContent }) => {
+                        initialWatchedDate={watchedDate}
+                        onSaved={({ rating: savedRating, content: savedContent, watchedAt: savedWatchedAt }) => {
                             setRating(savedRating);
                             setReviewContent(savedContent);
+                            setWatchedDate(savedWatchedAt);
                             setWatched(true);
                             setInWatchlist(false);
                             router.refresh();

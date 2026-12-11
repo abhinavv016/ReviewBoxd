@@ -8,12 +8,18 @@ datasource db {
 }
 
 model User {
-  id        String      @id @default(cuid())
-  username  String      @unique
-  email     String      @unique
-  password  String?
-  createdAt DateTime    @default(now())
-  updateAt  DateTime    @updatedAt
+  id           String        @id @default(cuid())
+  username     String        @unique
+  email        String        @unique
+  password     String?
+  firstName    String?
+  lastName     String?
+  xHandle      String?
+  bio          String?
+  website      String?
+  profileImage String?
+  createdAt    DateTime      @default(now())
+  updateAt     DateTime      @updatedAt
 
   Watchlist Watchlist[]
   Watched   WatchedMovie[]
@@ -35,12 +41,13 @@ model Watchlist {
 }
 
 model Media {
-  id         String      @id @default(cuid())
-  title      String
-  posterPath String?
-  mediaType  String      @default("movie")
-  watchlists Watchlist[]
-  watchedBy  WatchedMovie[]
+  id          String         @id @default(cuid())
+  title       String
+  posterPath  String?
+  mediaType   String         @default("movie")
+  releaseDate String?
+  watchlists  Watchlist[]
+  watchedBy   WatchedMovie[]
 
   Reviews Reviews[]
 }

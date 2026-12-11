@@ -1,20 +1,67 @@
-import OptionsIcon from "@/icons/OptionsIcon";
 import UserIcon from "@/icons/UserIcon";
+import StaticStars from "@/components/activity/StaticStars";
+import ProfileOptionsMenu from "@/components/profileDropdown/ProfileOptionsMenu";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { Globe, Mail } from "lucide-react";
 import { getServerSession } from "next-auth";
 import Link from "next/link";
 import Activity from "@/components/profileDropdown/ActivityBar";
+import { redirect } from "next/navigation";
+import { FaHeart, FaXTwitter } from "react-icons/fa6";
 
 export default async function Profile({
     params,
 }: {
     params: Promise<{ id: string }>;
 }) {
-    await params; // resolve params for Next.js 15
+    const { id } = await params;
+    const decodedUsername = decodeURIComponent(id);
     const session = await getServerSession(authOptions);
-    const userId = session?.user?.id;
-    const username = session?.user?.username || "Guest";
+
+    const targetUser = await prisma.user.findUnique({
+        where: { username: decodedUsername },
+        select: {
+            id: true,
+            username: true,
+            email: true,
+            firstName: true,
+            lastName: true,
+            xHandle: true,
+            bio: true,
+            website: true,
+            profileImage: true,
+            createdAt: true,
+        },
+    });
+
+    const userId = targetUser?.id || session?.user?.id;
+    if (!userId) {
+        redirect("/");
+    }
+
+    const resolvedUser =
+        targetUser ||
+        (await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                id: true,
+                username: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+                xHandle: true,
+                bio: true,
+                website: true,
+                profileImage: true,
+                createdAt: true,
+            },
+        }));
+
+    const username = resolvedUser?.username || session?.user?.username || decodedUsername;
+    const fullName = [resolvedUser?.firstName, resolvedUser?.lastName].filter(Boolean).join(" ");
+    const isOwnProfile = Boolean(session?.user?.id && session.user.id === userId);
+    const startOfYear = new Date(new Date().getFullYear(), 0, 1);
 
     const [
         recentWatched,
@@ -24,13 +71,16 @@ export default async function Profile({
         moviesCount,
         seriesCount,
         diaryMovie,
-        reviewsCount
+        reviewsCount,
+        watchedMoviesCount,
+        watchedSeriesCount,
+        watchedThisYearCount,
     ] = await Promise.all([
         prisma.watchedMovie.findMany({
             where: { userId },
             include: { media: true },
             orderBy: { watchedAt: "desc" },
-            take: 3,
+            take: 4,
         }),
 
         prisma.reviews.findMany({
@@ -61,51 +111,153 @@ export default async function Profile({
         }),
 
         prisma.reviews.findMany({
-            where: { userId },
-            include: { media: true },
+            where: { userId, content: { not: "" } },
+            include: {
+                media: true,
+                watchedMovie: { select: { watchedAt: true, liked: true } },
+            },
             orderBy: { createdAt: "desc" },
             take: 10,
         }),
 
         prisma.reviews.count({
-            where: { userId, content: { not: "" } }
-        })
+            where: { userId, content: { not: "" } },
+        }),
+
+        prisma.watchedMovie.count({
+            where: { userId, media: { mediaType: "movie" } },
+        }),
+
+        prisma.watchedMovie.count({
+            where: { userId, media: { mediaType: "tv" } },
+        }),
+
+        prisma.watchedMovie.count({
+            where: { userId, watchedAt: { gte: startOfYear } },
+        }),
     ]);
+
+    const stats = [
+        { label: "MOVIES", value: watchedMoviesCount, href: `/movie/${username}` },
+        { label: "SERIES", value: watchedSeriesCount, href: `/series/${username}` },
+        { label: "THIS YEAR", value: watchedThisYearCount, href: `/movie/${username}` },
+        { label: "REVIEWS", value: reviewsCount, href: `/reviews/${username}` },
+        { label: "WATCHLIST", value: moviesCount + seriesCount, href: `/watchlist/${username}` },
+    ];
 
     return (
         <div className="w-full text-[#F5F2EB] pb-16">
-            <Activity />
-
             <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 mt-6 sm:mt-10">
-                {/* Profile User Header */}
-                <div className="flex flex-wrap items-center justify-between gap-4 bg-[#14171F]/90 border border-[#D4AF37]/20 p-4 sm:p-6 rounded-lg">
-                    <div className="flex items-center gap-4 sm:gap-6">
-                        <div className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-full bg-[#1B1F2A] flex items-center justify-center border-2 border-[#D4AF37]/40">
-                            <UserIcon size={40} />
+                {/* Profile Header (Avatar + Actions left, Stats right) */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 py-2">
+                    <div className="flex items-start sm:items-center gap-4 sm:gap-5">
+                        <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-full bg-[#1B1F2A] flex items-center justify-center border-2 border-[#D4AF37]/40 shadow-lg overflow-hidden">
+                            {resolvedUser?.profileImage ? (
+                                <img
+                                    src={resolvedUser.profileImage}
+                                    alt={fullName || username}
+                                    className="w-full h-full object-cover"
+                                />
+                            ) : (
+                                <UserIcon size={44} />
+                            )}
                         </div>
-                        <div>
-                            <h1 className="font-bold text-2xl sm:text-3xl text-[#F5F2EB]">
-                                {username}
-                            </h1>
-                            <p className="text-xs sm:text-sm text-[#A19B8F] mt-0.5">
-                                Reviewboxd Member
-                            </p>
+
+                        <div className="flex flex-col gap-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                <h1 className="font-bold text-xl sm:text-2xl text-[#F5F2EB] tracking-tight">
+                                    {fullName || username}
+                                </h1>
+                                {fullName && (
+                                    <span className="text-xs sm:text-sm text-[#A19B8F]">
+                                        @{username}
+                                    </span>
+                                )}
+                                {isOwnProfile && (
+                                    <Link
+                                        href="/settings"
+                                        className="bg-[#1B1F2A] hover:bg-[#D4AF37] hover:text-[#0A0B0F] border border-white/15 text-[11px] font-bold tracking-wider uppercase rounded px-3 py-1 transition-colors cursor-pointer"
+                                    >
+                                        EDIT PROFILE
+                                    </Link>
+                                )}
+                                <ProfileOptionsMenu
+                                    username={username}
+                                    displayName={fullName || username}
+                                />
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#A19B8F]">
+                                {resolvedUser?.xHandle && (
+                                    <a
+                                        href={`https://x.com/${resolvedUser.xHandle}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 hover:text-[#D4AF37] transition-colors"
+                                    >
+                                        <FaXTwitter className="w-3.5 h-3.5" />
+                                        <span>@{resolvedUser.xHandle}</span>
+                                    </a>
+                                )}
+                                {resolvedUser?.website && (
+                                    <a
+                                        href={resolvedUser.website}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 hover:text-[#D4AF37] transition-colors"
+                                    >
+                                        <Globe className="w-3.5 h-3.5" />
+                                        <span>{resolvedUser.website.replace(/^https?:\/\//i, "")}</span>
+                                    </a>
+                                )}
+                                {resolvedUser?.email && (
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Mail className="w-3.5 h-3.5" />
+                                        <span>{resolvedUser.email}</span>
+                                    </span>
+                                )}
+                                {!resolvedUser?.xHandle && !resolvedUser?.website && (
+                                    <span>
+                                        Reviewboxd Member
+                                        {resolvedUser?.createdAt
+                                            ? ` · Joined ${resolvedUser.createdAt.getFullYear()}`
+                                            : ""}
+                                    </span>
+                                )}
+                            </div>
+
+                            {resolvedUser?.bio && (
+                                <p className="text-xs sm:text-sm text-[#D7D2C8] max-w-xl leading-relaxed mt-0.5">
+                                    {resolvedUser.bio}
+                                </p>
+                            )}
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                        <button
-                            type="button"
-                            className="bg-[#1B1F2A] hover:bg-[#D4AF37] hover:text-[#0A0B0F] border border-[#D4AF37]/30 text-xs font-bold rounded-md py-2 px-3.5 transition-colors cursor-pointer"
-                        >
-                            EDIT PROFILE
-                        </button>
-                        <button type="button" className="p-2 text-[#A19B8F] hover:text-[#D4AF37] transition-colors cursor-pointer">
-                            <OptionsIcon />
-                        </button>
+                    {/* Vertical-divided Stats */}
+                    <div className="flex items-center divide-x divide-white/10 overflow-x-auto no-scrollbar">
+                        {stats.map((stat) => (
+                            <Link
+                                key={stat.label}
+                                href={stat.href}
+                                className="group px-3.5 sm:px-5 first:pl-0 last:pr-0 text-center shrink-0"
+                            >
+                                <div className="text-lg sm:text-2xl font-bold text-[#F5F2EB] group-hover:text-[#D4AF37] transition-colors leading-none">
+                                    {stat.value}
+                                </div>
+                                <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#A19B8F] mt-1.5">
+                                    {stat.label}
+                                </div>
+                            </Link>
+                        ))}
                     </div>
                 </div>
+            </div>
 
+            {/* Sub-Navigation Bar below Profile Header */}
+            <Activity variant="profile" profileUsername={username} />
+
+            <div className="max-w-6xl w-full mx-auto px-4 sm:px-6">
                 {/* Two-Column Responsive Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
                     {/* Left Column: Recent Activity & Reviews (col 1-7) */}
@@ -123,17 +275,28 @@ export default async function Profile({
                             {recentWatched.length === 0 ? (
                                 <p className="text-sm text-[#A19B8F] py-4">No recent activity yet.</p>
                             ) : (
-                                <div className="grid grid-cols-3 gap-3 sm:gap-4">
+                                <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
                                     {recentWatched.map((item) => {
                                         const mediaType = item.media.mediaType === "tv" ? "tv" : "movie";
+                                        const posterSrc = item.media.posterPath
+                                            ? item.media.posterPath.startsWith("http")
+                                                ? item.media.posterPath
+                                                : `https://image.tmdb.org/t/p/w500${item.media.posterPath}`
+                                            : null;
                                         return (
                                             <Link key={item.id} href={`/content/${mediaType}/${item.media.id}`}>
                                                 <div className="w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-transform hover:scale-105">
-                                                    <img
-                                                        src={`https://image.tmdb.org/t/p/w500${item.media.posterPath}`}
-                                                        alt={item.media.title}
-                                                        className="w-full h-full object-cover"
-                                                    />
+                                                    {posterSrc ? (
+                                                        <img
+                                                            src={posterSrc}
+                                                            alt={item.media.title}
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                    ) : (
+                                                        <div className="w-full h-full flex items-center justify-center p-2 text-center text-[10px] text-[#A19B8F]">
+                                                            {item.media.title}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </Link>
                                         );
@@ -273,16 +436,42 @@ export default async function Profile({
                                 <p className="text-sm text-[#A19B8F] py-2">No diary entries yet.</p>
                             ) : (
                                 <div className="flex flex-col divide-y divide-white/5 text-xs sm:text-sm text-[#D7D2C8]">
-                                    {diaryMovie.map((item) => (
-                                        <div key={item.id} className="flex justify-between py-2 gap-2">
-                                            <span className="text-[#A19B8F] shrink-0">
-                                                {item.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                                            </span>
-                                            <span className="font-medium text-[#F5F2EB] truncate text-right">
-                                                {item.media.title}
-                                            </span>
-                                        </div>
-                                    ))}
+                                    {diaryMovie.map((item) => {
+                                        const mediaType = item.media.mediaType === "tv" ? "tv" : "movie";
+                                        const loggedDate = item.watchedMovie?.watchedAt || item.createdAt;
+                                        const releaseYear = item.media.releaseDate?.slice(0, 4);
+                                        return (
+                                            <div key={item.id} className="flex items-center justify-between py-2.5 gap-3">
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <span className="text-[#A19B8F] text-xs shrink-0">
+                                                        {loggedDate.toLocaleDateString("en-US", {
+                                                            month: "short",
+                                                            day: "numeric",
+                                                        })}
+                                                    </span>
+                                                    <Link
+                                                        href={`/content/${mediaType}/${item.mediaId}`}
+                                                        className="font-medium text-[#F5F2EB] hover:text-[#D4AF37] transition-colors truncate"
+                                                    >
+                                                        {item.media.title}
+                                                        {releaseYear ? (
+                                                            <span className="text-[#A19B8F] font-normal ml-1.5">
+                                                                {releaseYear}
+                                                            </span>
+                                                        ) : null}
+                                                    </Link>
+                                                </div>
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    {item.rating !== null && (
+                                                        <StaticStars rating={item.rating} sizeClass="w-3 h-3" />
+                                                    )}
+                                                    {item.watchedMovie?.liked && (
+                                                        <FaHeart className="w-3 h-3 text-[#E11D48]" />
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>

@@ -1,11 +1,11 @@
 "use client";
 
-import HeartIcon from "@/icons/activityIcon/heartIcon";
 import CrossIcons from "@/icons/crossIcon";
 import StarRating from "@/components/activity/StarRating";
 import { motion } from "framer-motion";
+import { Calendar } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 interface MediaItem {
@@ -23,7 +23,16 @@ interface ReviewProps {
     media: MediaItem;
     initialRating?: number | null;
     initialContent?: string;
-    onSaved?: (result: { rating: number | null; content: string }) => void;
+    initialWatchedDate?: string | null;
+    onSaved?: (result: { rating: number | null; content: string; watchedAt: string }) => void;
+}
+
+function getTodayDateString(): string {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
 }
 
 export default function Review({
@@ -31,12 +40,16 @@ export default function Review({
     media,
     initialRating = null,
     initialContent = "",
+    initialWatchedDate = null,
     onSaved,
 }: ReviewProps) {
+    const todayStr = getTodayDateString();
     const { data: session } = useSession();
     const [reviewText, setReviewText] = useState(initialContent);
     const [rating, setRating] = useState<number | null>(initialRating);
+    const [watchedDate, setWatchedDate] = useState<string>(initialWatchedDate || todayStr);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const dateInputRef = useRef<HTMLInputElement | null>(null);
 
     const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
         if (e.target === e.currentTarget) {
@@ -64,15 +77,21 @@ export default function Review({
                     title,
                     poster_path: media.poster_path,
                     media_type: media.media_type,
+                    release_date: media.release_date || media.first_air_date || null,
                     content: reviewText,
-                    rating
+                    rating,
+                    watchedAt: watchedDate,
                 })
             });
 
             const data = await res.json();
 
             if (res.ok) {
-                onSaved?.({ rating: data.rating ?? rating, content: data.content ?? reviewText });
+                onSaved?.({
+                    rating: data.rating ?? rating,
+                    content: data.content ?? reviewText,
+                    watchedAt: data.watchedAt ?? watchedDate,
+                });
                 alert("Review submitted successfully!");
                 onClose();
             } else {
@@ -144,8 +163,8 @@ export default function Review({
                             />
                         </div>
 
-                        {/* Rating, Like & Submit Bar */}
-                        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/10">
+                        {/* Rating, Watched Date & Submit Bar */}
+                        <div className="flex flex-wrap items-end justify-between gap-4 pt-3 border-t border-white/10">
                             {/* Star Rating */}
                             <div className="flex flex-col gap-1">
                                 <span className="text-xs text-[#A19B8F] uppercase tracking-wider font-semibold">
@@ -158,18 +177,27 @@ export default function Review({
                                 />
                             </div>
 
-                            {/* Like Toggle */}
-                            <div className="flex flex-col items-center gap-1">
-                                <span className="text-xs text-[#A19B8F] uppercase tracking-wider font-semibold">
-                                    Like
-                                </span>
-                                <div className="p-1">
-                                    <HeartIcon
-                                        media={{
-                                            id: String(media.id),
-                                            title,
-                                            poster_path: media.poster_path ?? undefined,
-                                        }}
+                            {/* Watched Date Picker (defaults to today, allows previous dates) */}
+                            <div className="flex flex-col gap-1">
+                                <label
+                                    htmlFor="watched-date"
+                                    className="text-xs text-[#A19B8F] uppercase tracking-wider font-semibold"
+                                >
+                                    Watched On
+                                </label>
+                                <div
+                                    onClick={() => dateInputRef.current?.showPicker?.()}
+                                    className="flex items-center gap-2 bg-[#0E1118] border border-white/15 hover:border-[#D4AF37]/60 rounded-md px-2.5 py-1.5 cursor-pointer transition-colors"
+                                >
+                                    <Calendar className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                                    <input
+                                        ref={dateInputRef}
+                                        id="watched-date"
+                                        type="date"
+                                        max={todayStr}
+                                        value={watchedDate}
+                                        onChange={(e) => setWatchedDate(e.target.value || todayStr)}
+                                        className="bg-transparent text-xs sm:text-sm text-[#F5F2EB] focus:outline-none cursor-pointer [color-scheme:dark]"
                                     />
                                 </div>
                             </div>

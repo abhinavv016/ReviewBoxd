@@ -7,7 +7,7 @@ import CreateAccountTrigger from "@/components/trigger/CreateAccount";
 import SignInTrigger from "@/components/trigger/SigninTrigger";
 import SearchBar from "@/components/search/searchBar";
 import UserDetails from "../profileDropdown/userDetails";
-import { Spinner } from "../ui/shadcn-io/spinner";
+import { CinemaInlinePulse } from "../ui/CinemaLoader";
 import { Menu, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
@@ -34,7 +34,7 @@ export default function Navbar() {
                 {/* Desktop Navigation */}
                 <nav className="hidden md:flex font-semibold items-center gap-6 lg:gap-8 text-sm lg:text-base text-[#F5F2EB]">
                     {status === "loading" ? (
-                        <Spinner variant="infinite" className="text-[#D4AF37] w-5 h-5" />
+                        <CinemaInlinePulse />
                     ) : session?.user ? (
                         <UserDetails />
                     ) : (
@@ -103,7 +103,7 @@ export default function Navbar() {
 
                             {status === "loading" ? (
                                 <div className="py-2 px-3">
-                                    <Spinner variant="infinite" className="text-[#D4AF37] w-5 h-5" />
+                                    <CinemaInlinePulse />
                                 </div>
                             ) : session?.user ? (
                                 <div className="flex flex-col gap-2">

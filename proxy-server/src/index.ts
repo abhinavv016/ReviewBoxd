@@ -77,58 +77,64 @@ function pickWatchProvider(providersData: any): string | null {
 }
 
 function getTodayAndTomorrow() {
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
-    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(new Date());
+    const todayMs = new Date(`${today}T00:00:00Z`).getTime();
+    const tomorrow = new Date(todayMs + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     return { today, tomorrow };
 }
 
+function pickRegionalTheatricalDate(details: any, fallbackDate: string | null): string | null {
+    const inEntry = (details?.release_dates?.results || []).find(
+        (r: { iso_3166_1: string }) => r.iso_3166_1 === "IN"
+    );
+    const theatrical = (inEntry?.release_dates || []).find(
+        (d: { type: number; release_date?: string }) => (d.type === 3 || d.type === 2) && d.release_date
+    );
+    if (theatrical?.release_date) {
+        return String(theatrical.release_date).slice(0, 10);
+    }
+    return fallbackDate || details?.release_date || null;
+}
+
 app.get("/movies/upcoming", async (_req: Request, res: Response) => {
-    const { today, tomorrow } = getTodayAndTomorrow();
+    const { today } = getTodayAndTomorrow();
     try {
         const [page1, page2] = await Promise.all([
-            axios.get(`${TMDB_BASE_URL}/discover/movie`, {
+            axios.get(`${TMDB_BASE_URL}/movie/upcoming`, {
                 headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: {
-                    "primary_release_date.gte": tomorrow,
-                    sort_by: "popularity.desc",
-                    include_adult: false,
-                    language: "en-US",
-                    page: 1,
-                },
+                params: { region: "IN", language: "en-US", page: 1 },
             }),
-            axios.get(`${TMDB_BASE_URL}/discover/movie`, {
+            axios.get(`${TMDB_BASE_URL}/movie/upcoming`, {
                 headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: {
-                    "primary_release_date.gte": tomorrow,
-                    sort_by: "popularity.desc",
-                    include_adult: false,
-                    language: "en-US",
-                    page: 2,
-                },
+                params: { region: "IN", language: "en-US", page: 2 },
             }),
         ]);
 
         const combined = [...(page1.data?.results || []), ...(page2.data?.results || [])];
         const seen = new Set<number>();
-        const baseMovies = combined
+        const topUpcoming = combined
             .filter((movie: any) => {
                 if (seen.has(movie.id)) return false;
                 seen.add(movie.id);
                 return Boolean(movie.poster_path) && (movie.release_date || "") > today;
             })
-            .slice(0, 20);
+            .sort((a: any, b: any) => Number(b.popularity ?? 0) - Number(a.popularity ?? 0))
+            .slice(0, 15);
 
         const enriched = await Promise.all(
-            baseMovies.map(async (movie: any) => {
+            topUpcoming.map(async (movie: any) => {
                 try {
                     const detailRes = await axios.get(`${TMDB_BASE_URL}/movie/${movie.id}`, {
                         headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
                         params: { append_to_response: "release_dates,watch/providers" },
                     });
                     const details = detailRes.data;
-                    if (details?.status === "Released") return null;
-                    const releaseDate = details?.release_date || movie.release_date || null;
+                    const releaseDate = pickRegionalTheatricalDate(details, movie.release_date || null);
                     if (!releaseDate || releaseDate <= today) return null;
 
                     const providerPlace = pickWatchProvider(details?.["watch/providers"]);
@@ -148,6 +154,7 @@ app.get("/movies/upcoming", async (_req: Request, res: Response) => {
                         id: movie.id,
                         title: movie.title,
                         release_date: releaseDate,
+                        popularity: Number(movie.popularity ?? 0),
                         poster_path: movie.poster_path,
                         release_place,
                         media_type: "movie",
@@ -157,6 +164,7 @@ app.get("/movies/upcoming", async (_req: Request, res: Response) => {
                         id: movie.id,
                         title: movie.title,
                         release_date: movie.release_date || null,
+                        popularity: Number(movie.popularity ?? 0),
                         poster_path: movie.poster_path,
                         release_place: "In Theatres",
                         media_type: "movie",
@@ -167,8 +175,8 @@ app.get("/movies/upcoming", async (_req: Request, res: Response) => {
 
         const upcomingSorted = enriched
             .filter((item): item is NonNullable<typeof item> => Boolean(item && item.release_date && item.release_date > today))
-            .sort((a, b) => a.release_date!.localeCompare(b.release_date!))
-            .slice(0, 10);
+            .slice(0, 10)
+            .sort((a, b) => a.release_date!.localeCompare(b.release_date!));
 
         res.json({ results: upcomingSorted });
     } catch (error: any) {

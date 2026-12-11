@@ -130,6 +130,50 @@
   animation: fadeIn 0.5s ease-in forwards;
 }
 
+@keyframes cinemaLoaderReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cinema-loader-reveal {
+  opacity: 0;
+  animation: cinemaLoaderReveal 0.28s ease-out 0.12s forwards;
+}
+
+@keyframes projectorSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
+
+.projector-sweep {
+  animation: projectorSweep 1.05s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes cinemaPip {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scaleY(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.25);
+  }
+}
+
+.cinema-pip {
+  animation: cinemaPip 0.95s ease-in-out infinite;
+}
+
 @utility no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

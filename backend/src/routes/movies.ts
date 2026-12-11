@@ -133,9 +133,18 @@ function inferStreamingCompany(companies: { name?: string }[] = []): string | nu
 
 const LOCAL_PROXY_URL = `http://localhost:${process.env.PORT_SERVER || 3001}`;
 
+function getLocalToday(): string {
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(new Date());
+}
+
 async function fetchUpcomingMedia(mediaType: "movie" | "tv", limit = 10) {
-    const today = new Date().toISOString().slice(0, 10);
-    return cachedFetch(`upcoming:v3:${today}:${mediaType}:${limit}`, TEN_MIN, async () => {
+    const today = getLocalToday();
+    return cachedFetch(`upcoming:v4:${today}:${mediaType}:${limit}`, TEN_MIN, async () => {
         const proxyEndpoint = mediaType === "movie" ? "movies/upcoming" : "tv/upcoming";
         const proxyCandidates = Array.from(new Set([LOCAL_PROXY_URL, PROXY_URL].filter(Boolean) as string[]));
 
@@ -200,7 +209,6 @@ async function fetchUpcomingMedia(mediaType: "movie" | "tv", limit = 10) {
                     try {
                         const detailRes = await axios.get(`${PROXY_URL}/movie/${movie.id}`);
                         const details = detailRes.data?.details || {};
-                        if (details.status === "Released") return null;
                         const releaseDate = details.release_date || movie.release_date || null;
                         if (!releaseDate || releaseDate <= today) return null;
                         const streamingPlace = inferStreamingCompany(details.production_companies);

@@ -19,9 +19,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Not Authenticated" }, { status: 401 });
     }
 
-    const { action, mediaId, title, poster_path, media_type, content, rating } = await req.json();
+    const { action, mediaId, title, poster_path, media_type, release_date, content, rating, watchedAt } = await req.json();
     const userId = session.user.id;
     const normalizedMediaType = media_type === "tv" ? "tv" : media_type === "movie" ? "movie" : undefined;
+    const normalizedReleaseDate = typeof release_date === "string" && release_date.trim() ? release_date.trim() : undefined;
+
+    let parsedWatchedAt: Date | undefined;
+    if (typeof watchedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(watchedAt.trim())) {
+        const candidate = new Date(`${watchedAt.trim()}T12:00:00.000Z`);
+        if (!Number.isNaN(candidate.getTime())) {
+            parsedWatchedAt = candidate;
+        }
+    }
 
     if (!mediaId) {
         return NextResponse.json({ error: "Missing mediaId" }, { status: 400 });
@@ -33,18 +42,20 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Rating must be between 0.5 and 5.0 in 0.5 steps" }, { status: 400 });
     }
 
-    const ensureWatched = async () => {
+    const ensureWatched = async (customWatchedAt?: Date) => {
         if (title) {
             await prisma.media.upsert({
                 where: { id: mediaKey },
                 update: {
                     ...(normalizedMediaType ? { mediaType: normalizedMediaType } : {}),
+                    ...(normalizedReleaseDate ? { releaseDate: normalizedReleaseDate } : {}),
                 },
                 create: {
                     id: mediaKey,
                     title,
                     posterPath: poster_path ?? null,
                     mediaType: normalizedMediaType ?? "movie",
+                    releaseDate: normalizedReleaseDate ?? null,
                 },
             });
         }
@@ -55,10 +66,13 @@ export async function POST(req: NextRequest) {
 
         return prisma.watchedMovie.upsert({
             where: { userId_mediaId: { userId, mediaId: mediaKey } },
-            update: {},
+            update: {
+                ...(customWatchedAt ? { watchedAt: customWatchedAt } : {}),
+            },
             create: {
                 userId,
                 mediaId: mediaKey,
+                ...(customWatchedAt ? { watchedAt: customWatchedAt } : {}),
             },
         });
     };
@@ -127,7 +141,7 @@ export async function POST(req: NextRequest) {
         }
 
         case "saveReview": {
-            const watched = await ensureWatched();
+            const watched = await ensureWatched(parsedWatchedAt);
             const review = await prisma.reviews.upsert({
                 where: { userId_mediaId: { userId, mediaId: mediaKey } },
                 update: {
@@ -149,6 +163,7 @@ export async function POST(req: NextRequest) {
                 message: "Review saved successfully",
                 content: review.content,
                 rating: review.rating,
+                watchedAt: watched.watchedAt.toISOString().slice(0, 10),
                 watched: true,
                 inWatchlist: false,
             });

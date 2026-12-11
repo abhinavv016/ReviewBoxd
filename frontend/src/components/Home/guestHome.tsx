@@ -27,7 +27,12 @@ async function fetchMediaList<T>(url: string, noStore = false): Promise<T[]> {
 
 export default async function GuestHome() {
     const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(new Date());
     const [session, moviesData, tvData, upcomingMoviesData, upcomingTvData, recentReviewsFull] = await Promise.all([
         getServerSession(authOptions),
         fetchMediaList<MediaProps>(`${backendUrl}/movies/popular`),

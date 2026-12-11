@@ -6,6 +6,7 @@ export interface UserMediaStatus {
     inWatchlist: boolean;
     rating: number | null;
     reviewContent: string;
+    watchedAt: string | null;
 }
 
 export async function getUserMediaStatus(
@@ -19,6 +20,7 @@ export async function getUserMediaStatus(
             inWatchlist: false,
             rating: null,
             reviewContent: "",
+            watchedAt: null,
         };
     }
 
@@ -26,7 +28,7 @@ export async function getUserMediaStatus(
     const [watchedRow, watchlistRow, reviewRow] = await Promise.all([
         prisma.watchedMovie.findUnique({
             where: { userId_mediaId: { userId, mediaId: mediaKey } },
-            select: { liked: true },
+            select: { liked: true, watchedAt: true },
         }),
         prisma.watchlist.findUnique({
             where: { userId_mediaId: { userId, mediaId: mediaKey } },
@@ -44,5 +46,8 @@ export async function getUserMediaStatus(
         inWatchlist: Boolean(watchlistRow),
         rating: reviewRow?.rating ?? null,
         reviewContent: reviewRow?.content ?? "",
+        watchedAt: watchedRow?.watchedAt
+            ? watchedRow.watchedAt.toISOString().slice(0, 10)
+            : null,
     };
 }

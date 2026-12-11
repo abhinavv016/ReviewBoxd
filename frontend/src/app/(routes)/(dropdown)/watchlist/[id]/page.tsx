@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Media, useWatchlistStore } from "@/app/store/useWatchlistStore";
-import { Spinner } from "@/components/ui/shadcn-io/spinner";
+import { CinemaLoader } from "@/components/ui/CinemaLoader";
 import Activity from "@/components/profileDropdown/ActivityBar";
 
 export default function WatchlistGrid() {
@@ -42,8 +42,9 @@ export default function WatchlistGrid() {
 
     if (loading) {
         return (
-            <div className="flex justify-center items-center min-h-[60vh]">
-                <Spinner variant="infinite" className="w-8 h-8 text-white" />
+            <div className="w-full pb-16">
+                <Activity />
+                <CinemaLoader compact />
             </div>
         );
     }

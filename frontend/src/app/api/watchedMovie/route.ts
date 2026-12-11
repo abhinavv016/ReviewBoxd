@@ -10,8 +10,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Not Authenticated" }, { status: 401 });
     }
 
-    const { id, title, poster_path, media_type } = await req.json();
+    const { id, title, poster_path, media_type, release_date } = await req.json();
     const normalizedMediaType = media_type === "tv" ? "tv" : media_type === "movie" ? "movie" : undefined;
+    const normalizedReleaseDate = typeof release_date === "string" && release_date.trim() ? release_date.trim() : undefined;
 
     if (!id || !title) {
         return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -22,12 +23,14 @@ export async function POST(req: NextRequest) {
             where: { id: String(id) },
             update: {
                 ...(normalizedMediaType ? { mediaType: normalizedMediaType } : {}),
+                ...(normalizedReleaseDate ? { releaseDate: normalizedReleaseDate } : {}),
             },
             create: {
                 id: String(id),
                 title,
                 posterPath: poster_path,
                 mediaType: normalizedMediaType ?? "movie",
+                releaseDate: normalizedReleaseDate ?? null,
             },
         });
 
