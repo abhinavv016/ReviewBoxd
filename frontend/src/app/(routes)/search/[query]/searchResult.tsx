@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { Content } from "@/lib/fetchContent";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
 interface SearchResultProps {
     decodedQuery: string;
@@ -56,18 +58,28 @@ export default function SearchResult({ decodedQuery, contents }: SearchResultPro
                                     className="flex gap-4 sm:gap-5 cursor-pointer group"
                                 >
                                     {/* Poster */}
-                                    <div className="w-20 sm:w-28 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 group-hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors">
-                                        {content.poster_path ? (
-                                            <img
-                                                src={content.poster_path}
-                                                alt={content.title}
-                                                className="w-full h-full object-cover"
-                                            />
-                                        ) : (
-                                            <div className="w-full h-full flex items-center justify-center p-2 text-center text-[10px] text-[#A19B8F]">
-                                                {content.title}
-                                            </div>
-                                        )}
+                                    <div className="relative w-20 sm:w-28 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 group-hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors">
+                                        {(() => {
+                                            const posterSrc = getTmdbImageUrl(content.poster_path, "w342");
+                                            return posterSrc ? (
+                                                <Image
+                                                    src={posterSrc}
+                                                    alt={content.title}
+                                                    fill
+                                                    sizes="(max-width: 640px) 80px, 112px"
+                                                    priority={index < 4}
+                                                    loading={index < 4 ? undefined : "lazy"}
+                                                    placeholder="blur"
+                                                    blurDataURL={POSTER_BLUR_DATA_URL}
+                                                    unoptimized={!isTmdbUrl(posterSrc)}
+                                                    className="object-cover"
+                                                />
+                                            ) : (
+                                                <div className="w-full h-full flex items-center justify-center p-2 text-center text-[10px] text-[#A19B8F]">
+                                                    {content.title}
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
 
                                     {/* Info */}

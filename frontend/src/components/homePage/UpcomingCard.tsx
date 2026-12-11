@@ -1,7 +1,7 @@
-"use client";
-
-import { motion } from "framer-motion";
+import Image from "next/image";
 import Link from "next/link";
+import { memo } from "react";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
 export interface UpcomingMediaItem {
     id: number;
@@ -42,28 +42,27 @@ function getPlaceBadgeStyle(place: string): string {
     return "bg-[#1B1F2A] text-[#D7D2C8] border-white/15";
 }
 
-export default function UpcomingCard({ item }: { item: UpcomingMediaItem }) {
+const UpcomingCard = memo(function UpcomingCard({ item }: { item: UpcomingMediaItem }) {
     const label = item.title || item.name || "Untitled";
     const formattedDate = formatReleaseDate(item.release_date);
     const badgeStyle = getPlaceBadgeStyle(item.release_place);
+    const posterSrc = getTmdbImageUrl(item.poster_path, "w342");
 
     return (
         <Link href={`/content/${item.media_type}/${item.id}`} className="shrink-0 w-[135px] sm:w-[155px] group">
-            <motion.div
-                whileHover={{
-                    scale: 1.04,
-                    transition: { duration: 0.2 },
-                }}
-                className="flex flex-col rounded-md border-2 border-white/10 group-hover:border-[#D4AF37] overflow-hidden bg-[#14171F]/95 cursor-pointer transition-colors"
-            >
-                <div className="w-full h-[195px] sm:h-[225px] bg-[#1B1F2A] overflow-hidden">
-                    {item.poster_path ? (
-                        <img
-                            src={item.poster_path}
+            <div className="flex flex-col rounded-md border-2 border-white/10 group-hover:border-[#D4AF37] overflow-hidden bg-[#14171F]/95 cursor-pointer transition-all duration-200 hover:scale-[1.04]">
+                <div className="relative w-full h-[195px] sm:h-[225px] bg-[#1B1F2A] overflow-hidden">
+                    {posterSrc ? (
+                        <Image
+                            src={posterSrc}
                             alt={label}
+                            fill
+                            sizes="(max-width: 640px) 135px, 155px"
                             loading="lazy"
-                            decoding="async"
-                            className="w-full h-full object-cover"
+                            placeholder="blur"
+                            blurDataURL={POSTER_BLUR_DATA_URL}
+                            unoptimized={!isTmdbUrl(posterSrc)}
+                            className="object-cover"
                         />
                     ) : (
                         <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-[#A19B8F]">
@@ -85,7 +84,9 @@ export default function UpcomingCard({ item }: { item: UpcomingMediaItem }) {
                         {item.release_place}
                     </span>
                 </div>
-            </motion.div>
+            </div>
         </Link>
     );
-}
+});
+
+export default UpcomingCard;

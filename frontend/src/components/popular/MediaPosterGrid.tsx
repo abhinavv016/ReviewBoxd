@@ -1,4 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
 export interface PosterGridItem {
     id: number;
@@ -51,6 +53,7 @@ export default function MediaPosterGrid({
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3 sm:gap-4 mt-6">
                     {items.map((item, index) => {
                         const label = item.title || item.name || "Untitled";
+                        const posterSrc = getTmdbImageUrl(item.poster_path, "w342");
                         return (
                             <Link key={item.id} href={`/content/${mediaType}/${item.id}`}>
                                 <div className="relative w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-all hover:scale-105">
@@ -59,13 +62,18 @@ export default function MediaPosterGrid({
                                             #{index + 1}
                                         </span>
                                     )}
-                                    {item.poster_path ? (
-                                        <img
-                                            src={item.poster_path}
+                                    {posterSrc ? (
+                                        <Image
+                                            src={posterSrc}
                                             alt={label}
-                                            loading="lazy"
-                                            decoding="async"
-                                            className="w-full h-full object-cover rounded-sm"
+                                            fill
+                                            sizes="(max-width: 640px) 45vw, (max-width: 1024px) 20vw, 14vw"
+                                            priority={index < 7}
+                                            loading={index < 7 ? undefined : "lazy"}
+                                            placeholder="blur"
+                                            blurDataURL={POSTER_BLUR_DATA_URL}
+                                            unoptimized={!isTmdbUrl(posterSrc)}
+                                            className="object-cover rounded-sm"
                                         />
                                     ) : (
                                         <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-[#A19B8F]">

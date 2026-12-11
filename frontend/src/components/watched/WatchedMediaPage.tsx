@@ -1,6 +1,8 @@
+import Image from "next/image";
 import Activity from "@/components/profileDropdown/ActivityBar";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { getServerSession } from "next-auth";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -81,23 +83,24 @@ export default async function WatchedMediaPage({
                     ) : (
                         <>
                             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3 mt-6">
-                                {recentWatched.map((item) => {
-                                    const posterSrc = item.media.posterPath
-                                        ? item.media.posterPath.startsWith("http")
-                                            ? item.media.posterPath
-                                            : `https://image.tmdb.org/t/p/w500${item.media.posterPath}`
-                                        : null;
+                                {recentWatched.map((item, index) => {
+                                    const posterSrc = getTmdbImageUrl(item.media.posterPath, "w342");
 
                                     return (
                                         <Link key={item.id} href={`/content/${mediaType}/${item.media.id}`}>
-                                            <div className="w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-transform hover:scale-105">
+                                            <div className="relative w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-transform hover:scale-105">
                                                 {posterSrc ? (
-                                                    <img
+                                                    <Image
                                                         src={posterSrc}
                                                         alt={item.media.title}
-                                                        loading="lazy"
-                                                        decoding="async"
-                                                        className="w-full h-full object-cover"
+                                                        fill
+                                                        sizes="(max-width: 640px) 45vw, (max-width: 1024px) 16vw, 12vw"
+                                                        priority={index < 8}
+                                                        loading={index < 8 ? undefined : "lazy"}
+                                                        placeholder="blur"
+                                                        blurDataURL={POSTER_BLUR_DATA_URL}
+                                                        unoptimized={!isTmdbUrl(posterSrc)}
+                                                        className="object-cover"
                                                     />
                                                 ) : (
                                                     <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-[#A19B8F]">

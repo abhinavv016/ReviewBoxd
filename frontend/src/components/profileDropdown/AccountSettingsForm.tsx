@@ -1,5 +1,6 @@
 "use client";
 
+import NextImage from "next/image";
 import UserIcon from "@/icons/UserIcon";
 import { Camera, Check, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -110,12 +111,15 @@ export default function AccountSettingsForm({ initial }: { initial: ProfileSetti
         <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-6">
             {/* Profile Picture Card */}
             <div className="bg-[#14171F]/90 border border-[#D4AF37]/20 rounded-lg p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-                <div className="w-24 h-24 rounded-full bg-[#1B1F2A] border-2 border-[#D4AF37]/45 overflow-hidden flex items-center justify-center shrink-0">
+                <div className="relative w-24 h-24 rounded-full bg-[#1B1F2A] border-2 border-[#D4AF37]/45 overflow-hidden flex items-center justify-center shrink-0">
                     {form.profileImage ? (
-                        <img
+                        <NextImage
                             src={form.profileImage}
                             alt={initial.username}
-                            className="w-full h-full object-cover"
+                            fill
+                            sizes="96px"
+                            unoptimized
+                            className="object-cover"
                         />
                     ) : (
                         <UserIcon size={44} />

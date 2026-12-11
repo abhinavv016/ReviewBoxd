@@ -1,8 +1,10 @@
+import Image from "next/image";
 import StaticStars from "@/components/activity/StaticStars";
 import Activity from "@/components/profileDropdown/ActivityBar";
 import { authOptions } from "@/lib/auth";
 import fetchComp from "@/lib/fetchDetails";
 import { prisma } from "@/lib/prisma";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { getServerSession } from "next-auth";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -70,28 +72,43 @@ export default async function Diary({
         orderBy: { createdAt: "desc" },
     });
 
-    const entries = await Promise.all(
-        rawEntries.map(async (entry) => {
-            const mediaType = entry.media.mediaType === "tv" ? "tv" : "movie";
-            const releaseDate =
-                entry.media.releaseDate ||
-                (await resolveMissingReleaseDate(entry.media.id, mediaType));
-            const releaseYear = releaseDate ? releaseDate.slice(0, 4) : null;
-            const loggedDate = entry.watchedMovie?.watchedAt || entry.createdAt;
+    const missingDateIds = Array.from(
+        new Set(
+            rawEntries
+                .filter((e) => !e.media.releaseDate)
+                .map((e) => `${e.media.mediaType === "tv" ? "tv" : "movie"}:${e.media.id}`)
+        )
+    );
 
-            return {
-                id: entry.id,
-                mediaId: entry.mediaId,
-                mediaType,
-                title: entry.media.title,
-                posterPath: entry.media.posterPath,
-                releaseYear,
-                loggedDate,
-                rating: entry.rating,
-                liked: Boolean(entry.watchedMovie?.liked),
-            };
+    const resolvedDateMap = new Map<string, string | null>();
+    await Promise.all(
+        missingDateIds.slice(0, 10).map(async (key) => {
+            const [mType, mId] = key.split(":");
+            if (mType && mId) {
+                resolvedDateMap.set(mId, await resolveMissingReleaseDate(mId, mType));
+            }
         })
     );
+
+    const entries = rawEntries.map((entry) => {
+        const mediaType = entry.media.mediaType === "tv" ? "tv" : "movie";
+        const releaseDate =
+            entry.media.releaseDate ?? resolvedDateMap.get(entry.media.id) ?? null;
+        const releaseYear = releaseDate ? releaseDate.slice(0, 4) : null;
+        const loggedDate = entry.watchedMovie?.watchedAt || entry.createdAt;
+
+        return {
+            id: entry.id,
+            mediaId: entry.mediaId,
+            mediaType,
+            title: entry.media.title,
+            posterPath: entry.media.posterPath,
+            releaseYear,
+            loggedDate,
+            rating: entry.rating,
+            liked: Boolean(entry.watchedMovie?.liked),
+        };
+    });
 
     entries.sort((a, b) => b.loggedDate.getTime() - a.loggedDate.getTime());
 
@@ -114,11 +131,7 @@ export default async function Diary({
                         <div className="mt-4 flex flex-col divide-y divide-white/10 bg-[#14171F]/90 border border-[#D4AF37]/15 rounded-lg overflow-hidden">
                             {entries.map((item) => {
                                 const href = `/content/${item.mediaType}/${item.mediaId}`;
-                                const posterSrc = item.posterPath
-                                    ? item.posterPath.startsWith("http")
-                                        ? item.posterPath
-                                        : `https://image.tmdb.org/t/p/w500${item.posterPath}`
-                                    : null;
+                                const posterSrc = getTmdbImageUrl(item.posterPath, "w185");
                                 const month = item.loggedDate
                                     .toLocaleDateString("en-US", { month: "short" })
                                     .toUpperCase();
@@ -145,15 +158,19 @@ export default async function Diary({
                                             {/* Poster */}
                                             <Link
                                                 href={href}
-                                                className="w-11 sm:w-13 aspect-[2/3] shrink-0 rounded border border-white/15 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors"
+                                                className="relative w-11 sm:w-13 aspect-[2/3] shrink-0 rounded border border-white/15 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors"
                                             >
                                                 {posterSrc ? (
-                                                    <img
+                                                    <Image
                                                         src={posterSrc}
                                                         alt={item.title}
+                                                        fill
+                                                        sizes="56px"
                                                         loading="lazy"
-                                                        decoding="async"
-                                                        className="w-full h-full object-cover"
+                                                        placeholder="blur"
+                                                        blurDataURL={POSTER_BLUR_DATA_URL}
+                                                        unoptimized={!isTmdbUrl(posterSrc)}
+                                                        className="object-cover"
                                                     />
                                                 ) : (
                                                     <div className="w-full h-full flex items-center justify-center p-1 text-center text-[9px] text-[#A19B8F]">

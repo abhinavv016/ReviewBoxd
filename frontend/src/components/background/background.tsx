@@ -1,6 +1,7 @@
 "use client";
-import axios from "axios";
-import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { isTmdbUrl } from "@/lib/tmdbImage";
 
 const POSTER_CACHE_KEY = "rb_bg_posters_v2";
 const MAX_POSTERS = 84;
@@ -17,8 +18,7 @@ interface PosterTileProps {
     onSettled: () => void;
 }
 
-function PosterTile({ src, index, isGlowing, onSettled }: PosterTileProps) {
-    const imgRef = useRef<HTMLImageElement | null>(null);
+const PosterTile = memo(function PosterTile({ src, index, isGlowing, onSettled }: PosterTileProps) {
     const settledRef = useRef(false);
     const [loaded, setLoaded] = useState(false);
 
@@ -33,12 +33,6 @@ function PosterTile({ src, index, isGlowing, onSettled }: PosterTileProps) {
         [onSettled]
     );
 
-    useEffect(() => {
-        if (imgRef.current?.complete) {
-            markSettled(imgRef.current.naturalWidth > 0);
-        }
-    }, [src, markSettled]);
-
     return (
         <div
             className={`relative w-full h-full transition-all duration-700 ease-in-out ${
@@ -47,15 +41,16 @@ function PosterTile({ src, index, isGlowing, onSettled }: PosterTileProps) {
                     : "z-0 scale-100 brightness-100"
             }`}
         >
-            <div className="w-full h-full overflow-hidden rounded-[inherit]">
-                <img
-                    ref={imgRef}
+            <div className="relative w-full h-full overflow-hidden rounded-[inherit]">
+                <Image
                     src={src}
                     alt={`poster-${index}`}
-                    decoding="async"
+                    fill
+                    sizes="(max-width: 768px) 20vw, 8vw"
+                    unoptimized={!isTmdbUrl(src)}
                     onLoad={() => markSettled(true)}
                     onError={() => markSettled(false)}
-                    className={`w-full h-full object-cover transition-opacity duration-500 ease-out ${
+                    className={`object-cover transition-opacity duration-500 ease-out ${
                         loaded ? "opacity-100" : "opacity-0"
                     }`}
                 />
@@ -70,7 +65,7 @@ function PosterTile({ src, index, isGlowing, onSettled }: PosterTileProps) {
             />
         </div>
     );
-}
+});
 
 export default function Background() {
     const [posters, setPosters] = useState<string[]>(() => memoryPosters ?? []);
@@ -105,9 +100,12 @@ export default function Background() {
         let cancelled = false;
         async function fetchPoster() {
             try {
-                const { data } = await axios.get<string[]>("http://localhost:4000/posters");
-                if (cancelled) return;
-                const optimized = data.slice(0, MAX_POSTERS).map(toThumbUrl);
+                const res = await fetch("/api/posters");
+                if (!res.ok) return;
+                const data: unknown = await res.json();
+                if (cancelled || !Array.isArray(data)) return;
+                const optimized = data.slice(0, MAX_POSTERS).map((u) => toThumbUrl(String(u)));
+                if (optimized.length === 0) return;
                 memoryPosters = optimized;
                 setPosters(optimized);
                 try {
@@ -119,7 +117,7 @@ export default function Background() {
                 console.error("Failed to fetch posters", err);
             }
         }
-        fetchPoster();
+        void fetchPoster();
 
         return () => {
             cancelled = true;

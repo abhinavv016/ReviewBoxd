@@ -1,4 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
 interface CatalogItem {
     id: number;
@@ -54,24 +56,25 @@ export default async function CatalogGridPage({
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3 mt-6">
-                {items.map((item) => {
+                {items.map((item, index) => {
                     const label = item.title || item.name || "Untitled";
-                    const posterSrc = item.poster_path
-                        ? item.poster_path.startsWith("http")
-                            ? item.poster_path
-                            : `https://image.tmdb.org/t/p/w500${item.poster_path}`
-                        : null;
+                    const posterSrc = getTmdbImageUrl(item.poster_path, "w342");
 
                     return (
                         <Link key={item.id} href={`/content/${mediaType}/${item.id}`}>
-                            <div className="w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-all hover:scale-105">
+                            <div className="relative w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-all hover:scale-105">
                                 {posterSrc ? (
-                                    <img
+                                    <Image
                                         src={posterSrc}
                                         alt={label}
-                                        loading="lazy"
-                                        decoding="async"
-                                        className="w-full h-full object-cover rounded-sm"
+                                        fill
+                                        sizes="(max-width: 640px) 45vw, (max-width: 1024px) 16vw, 12vw"
+                                        priority={index < 8}
+                                        loading={index < 8 ? undefined : "lazy"}
+                                        placeholder="blur"
+                                        blurDataURL={POSTER_BLUR_DATA_URL}
+                                        unoptimized={!isTmdbUrl(posterSrc)}
+                                        className="object-cover rounded-sm"
                                     />
                                 ) : (
                                     <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-[#A19B8F]">

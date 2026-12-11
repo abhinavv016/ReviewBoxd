@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Cast from "@/components/contentPage/castComp";
 import Crew from "@/components/contentPage/crewComp";
 import Details from "@/components/contentPage/detailsComp";
@@ -6,13 +7,13 @@ import { fetchSimilarMedia } from "@/lib/fetchSimilar";
 import Tabs from "@/components/contentPage/tabsComp";
 import ReviewsSection, { ContentReviewItem } from "@/components/contentPage/ReviewsSection";
 import SimilarSection from "@/components/contentPage/SimilarSection";
-import WatchedMovie from "@/components/activity/watchMovie";
-import WatchedSeries from "@/components/activity/watchSeries";
+import MediaActionCard from "@/components/activity/MediaActionCard";
 import { getServerSession } from "next-auth";
 import NotUser from "@/components/activity/notSigninUser";
 import { authOptions } from "@/lib/auth";
 import { getUserMediaStatus } from "@/lib/userMediaStatus";
 import { prisma } from "@/lib/prisma";
+import { getTmdbImageUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { notFound } from "next/navigation";
 
 function formatRuntime(minutes?: number | null): string | null {
@@ -168,20 +169,14 @@ export default async function ContentPage({
             {/* Backdrop Banner */}
             <div className="absolute inset-0 z-0 h-[380px] sm:h-[460px] md:h-[550px] overflow-hidden">
                 {content.backdrop_path && (
-                    <>
-                        <div
-                            className="absolute inset-0 bg-cover bg-center filter blur-3xl opacity-35 scale-110"
-                            style={{
-                                backgroundImage: `url(https://image.tmdb.org/t/p/w300${content.backdrop_path})`,
-                            }}
-                        />
-                        <img
-                            src={`https://image.tmdb.org/t/p/w1280${content.backdrop_path}`}
-                            alt=""
-                            decoding="async"
-                            className="w-full h-full object-cover object-center opacity-40"
-                        />
-                    </>
+                    <Image
+                        src={getTmdbImageUrl(content.backdrop_path, "w1280") || ""}
+                        alt=""
+                        fill
+                        priority
+                        sizes="100vw"
+                        className="object-cover object-center opacity-40"
+                    />
                 )}
                 {/* Gradient Masks */}
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0A0B0F] via-[#0A0B0F]/65 to-[#0A0B0F]/35" />
@@ -193,12 +188,17 @@ export default async function ContentPage({
                 <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
                     
                     {/* Left: Poster */}
-                    <div className="w-36 sm:w-48 lg:w-60 shrink-0 aspect-[2/3] rounded-lg border-2 border-[#D4AF37]/30 overflow-hidden shadow-2xl bg-[#1B1F2A] mx-auto sm:mx-0">
+                    <div className="relative w-36 sm:w-48 lg:w-60 shrink-0 aspect-[2/3] rounded-lg border-2 border-[#D4AF37]/30 overflow-hidden shadow-2xl bg-[#1B1F2A] mx-auto sm:mx-0">
                         {content.poster_path ? (
-                            <img
-                                src={`https://image.tmdb.org/t/p/w500${content.poster_path}`}
+                            <Image
+                                src={getTmdbImageUrl(content.poster_path, "w500") || ""}
                                 alt={title}
-                                className="w-full h-full object-cover"
+                                fill
+                                priority
+                                sizes="(max-width: 640px) 144px, (max-width: 1024px) 192px, 240px"
+                                placeholder="blur"
+                                blurDataURL={POSTER_BLUR_DATA_URL}
+                                className="object-cover"
                             />
                         ) : (
                             <div className="w-full h-full flex items-center justify-center p-3 text-center text-xs text-[#A19B8F]">
@@ -293,10 +293,8 @@ export default async function ContentPage({
                         <div className="lg:hidden mt-6 w-full max-w-sm mx-auto sm:mx-0">
                             {!session ? (
                                 <NotUser />
-                            ) : media_type === "movie" ? (
-                                <WatchedMovie media={mediaPayload} initialStatus={userStatus} />
                             ) : (
-                                <WatchedSeries media={mediaPayload} initialStatus={userStatus} />
+                                <MediaActionCard media={mediaPayload} initialStatus={userStatus} />
                             )}
                         </div>
 
@@ -373,10 +371,8 @@ export default async function ContentPage({
                     <div className="hidden lg:block w-64 shrink-0">
                         {!session ? (
                             <NotUser />
-                        ) : media_type === "movie" ? (
-                            <WatchedMovie media={mediaPayload} initialStatus={userStatus} />
                         ) : (
-                            <WatchedSeries media={mediaPayload} initialStatus={userStatus} />
+                            <MediaActionCard media={mediaPayload} initialStatus={userStatus} />
                         )}
                     </div>
 

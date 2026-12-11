@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import Image from "next/image";
+import { memo, useState } from "react";
 import Link from "next/link";
 import { TbClockCheck, TbClockPlus } from "react-icons/tb";
 import { Film, Star, Tv } from "lucide-react";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
 export interface AiRecommendationItem {
     id: number;
@@ -22,7 +24,7 @@ interface RecommendationCardProps {
     onWatchlistToggle?: (key: string, nextState: boolean) => void;
 }
 
-export default function RecommendationCard({
+const RecommendationCard = memo(function RecommendationCard({
     item,
     inWatchlist,
     onWatchlistToggle,
@@ -32,6 +34,7 @@ export default function RecommendationCard({
 
     const releaseYear = item.releaseDate ? item.releaseDate.slice(0, 4) : "—";
     const itemKey = `${item.mediaType}:${item.id}`;
+    const posterSrc = getTmdbImageUrl(item.posterPath, "w342");
 
     const handleToggleWatchlist = async () => {
         if (busy) return;
@@ -72,13 +75,17 @@ export default function RecommendationCard({
                 href={`/content/${item.mediaType}/${item.id}`}
                 className="relative block w-full aspect-[2/3] bg-[#1B1F2A] overflow-hidden"
             >
-                {item.posterPath ? (
-                    <img
-                        src={item.posterPath}
+                {posterSrc ? (
+                    <Image
+                        src={posterSrc}
                         alt={item.title}
+                        fill
+                        sizes="(max-width: 640px) 45vw, (max-width: 1024px) 22vw, 15vw"
                         loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        placeholder="blur"
+                        blurDataURL={POSTER_BLUR_DATA_URL}
+                        unoptimized={!isTmdbUrl(posterSrc)}
+                        className="object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                 ) : (
                     <div className="w-full h-full flex items-center justify-center p-2 text-center text-[11px] text-[#A19B8F]">
@@ -158,4 +165,6 @@ export default function RecommendationCard({
             </div>
         </div>
     );
-}
+});
+
+export default RecommendationCard;

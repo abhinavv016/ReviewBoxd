@@ -4,7 +4,7 @@
 
 # 🎬 ReviewBoxd
 
-**Track films and TV series you've watched, save what you want to see, rate with half-stars, and share your reviews.**
+**Track films and TV series you've watched, save what you want to see, rate with half-stars, log your diary, and get Gemini AI recommendations verified against TMDB.**
 
 [![Next.js](https://img.shields.io/badge/Next.js-15.5-0A0B0F?style=for-the-badge&logo=nextdotjs&logoColor=D4AF37)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-0A0B0F?style=for-the-badge&logo=react&logoColor=D4AF37)](https://react.dev/)
@@ -12,6 +12,7 @@
 [![Prisma](https://img.shields.io/badge/Prisma-6-0A0B0F?style=for-the-badge&logo=prisma&logoColor=D4AF37)](https://www.prisma.io/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-0A0B0F?style=for-the-badge&logo=postgresql&logoColor=D4AF37)](https://neon.tech/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0A0B0F?style=for-the-badge&logo=tailwindcss&logoColor=D4AF37)](https://tailwindcss.com/)
+[![Gemini AI](https://img.shields.io/badge/Gemini-Flash_AI-0A0B0F?style=for-the-badge&logo=googlegemini&logoColor=D4AF37)](https://ai.google.dev/)
 
 </div>
 
@@ -19,23 +20,29 @@
 
 ## ✨ Features
 
-- **Midnight Cinema & Champagne Gold UI:** Obsidian backdrop (`#0A0B0F`), frosted sticky navbar, champagne gold (`#D4AF37`) accents, and a sequentially loading background poster wall with a soft random-tile glow.
+- **Midnight Cinema & Champagne Gold UI:** Obsidian backdrop (`#0A0B0F`), frosted sticky navbar, champagne gold (`#D4AF37`) accents, a sequentially loading background poster wall with a soft random-tile glow, and a **Cinema Projector Beam** top progress bar & delayed loader (`CinemaLoader`).
+- **Ask AI (`/ask-ai`, Auth-Gated):**
+  - **Based on Your Watch History:** Analyzes up to your latest 10 watched titles rated `> 3★` (displayed as seed poster cards), excludes already watched and watchlisted items, supports instant client-side `All / Movies / Series` filters, and refreshes batches on demand.
+  - **Explore by Genre:** Choose **Both**, **Movies**, or **TV Series** and multi-select 2–5 TMDB genres with AND-intersection discovery and AI curation.
+  - **Ask AI Anything:** Natural-language cinema prompts (e.g., *"Recommend me 10 movies similar to Interstellar"*) parsed into structured TMDB discovery/similarity filters, returning verified TMDB records with AI-generated reasons and direct **Watchlist** buttons.
 - **Discovery Homepage:**
   - **Popular Movies & TV Shows This Week:** 10-card horizontal scrollable rows with a **Top 50** card at the end linking to `/popular/movies` and `/popular/shows`.
   - **Upcoming Movies & Series:** Strictly future releases (`release_date > today`) sorted in ascending chronological order with formatted dates and platform badges (`In Theatres`, `On Netflix`, `On Prime Video`, `On Max`, `On Apple TV+`, `On Disney+`).
   - **Just Reviewed:** Carousel highlighting recently reviewed titles from the community.
-- **Direct Catalog & Search:** Instant access to paginated `/movies` and `/series` catalogs (100 titles per page) and multi-search across movies and TV shows at `/search/[query]`.
+- **Compact Catalog, Library & Search:** 8-posters-per-row, 40-posters-per-page layouts across `/movies`, `/series`, `/movie/[username]`, `/series/[username]`, and SSR `/watchlist/[username]`, plus multi-search at `/search/[query]`.
 - **Rich Movie & Series Detail Pages (`/content/[media_type]/[id]`):**
-  - Displays TMDB ratings, vote counts, runtime / seasons & episodes, status, language, genres, release/air dates, budget & box office revenue, creators, networks, IMDb & official site links, and Cast / Crew / Details tabs.
+  - Displays TMDB ratings, vote counts, runtime / seasons & episodes, status, language, genres, release/air dates, budget & box office revenue, creators, networks, IMDb & official site links, Cast / Crew / Details tabs, and 10 **Similar Movies / TV Shows**.
   - **Letterboxd-Style Tracking & Half-Star Ratings:**
-    - **Watch → Watched** (`#10B981`), **Love → Loved** (`#E11D48`), and **Watchlist → Added** (`#D4AF37`) states persisted in PostgreSQL across reloads.
-    - Interactive **0.5–5.0 half-star rating** bar (greyish-white default, gold hover preview, permanent gold save; rating automatically marks a title watched).
-    - **Review or Log** modal with half-star rating and written review persistence.
-  - **Reviews & Similar Titles:** Displays community and personal reviews on the detail page, plus a 10-item horizontal **Similar Movies / Similar TV Shows** row linking to `/content/[media_type]/[id]/similar`.
-- **User Library & Authentication:**
-  - Credentials & Google OAuth via NextAuth.js.
-  - Dedicated pages for Profile (`/profile/[username]`), Watched Movies (`/movie/[username]`), Watched Series (`/series/[username]`), Reviews (`/reviews/[username]` with `All` / `Movies` / `Series` filters), Watchlist (`/watchlist/[username]`), and Diary (`/diary/[username]`).
-- **Performance Optimizations:** React `cache()` request deduplication, Next.js ISR revalidation, backend in-memory TTL caching (`cachedFetch`) with startup pre-warming (`warmCache()`), and `w342` / `w500` / `w1280` TMDB image sizing.
+    - **Watch → Watched** (`#10B981`), **Love → Loved** (`#E11D48`), and **Watchlist → Added** (`#D4AF37`) persisted across reloads.
+    - Interactive **0.5–5.0 half-star rating** bar and **"I Watched..."** review modal featuring a **Watched On** calendar date picker to backdate or log past watches directly to your **Diary** (`/diary/[username]`).
+- **Profile, Account Settings & QR Sharing:**
+  - Profile page (`/profile/[username]`) with avatar, bio, social links, 5 library stat counters, 4-poster recent activity, recent reviews, movies/series watchlists, and diary sidebar.
+  - Dedicated **Account Settings** (`/settings`) for editing first/last name, email, X handle, bio, website, and uploading/linking profile pictures.
+  - **Share Profile & QR Code** menu (`OptionsIcon`) to copy your profile URL or generate/download a scannable QR code.
+- **Performance & Architecture Optimizations:**
+  - Next.js `<Image>` optimization (`AVIF`/`WebP`, blur placeholders, responsive `sizes`, selective `priority` preloading) and SSR `/watchlist/[username]`.
+  - Consolidated `PosterCard` / `MediaActionCard` components, zero client-bundle `axios`, Prisma query consolidation (profile queries reduced from 11 to 3), and secondary PostgreSQL indexes on `Watchlist`, `WatchedMovie`, and `Reviews`.
+  - In-memory TTL caching + inflight request deduplication in both `proxy-server` and `backend` (`cachedFetch` + startup `warmCache()`).
 
 ---
 
@@ -53,7 +60,7 @@
 
 ## 🗺️ System Architecture & Flowcharts
 
-### 1. Service & Caching Architecture
+### 1. Service, AI & Caching Architecture
 
 ```mermaid
 flowchart LR
@@ -61,50 +68,44 @@ flowchart LR
 
     subgraph FrontendLayer["Frontend (Next.js App Router)"]
         FE --> AUTH["NextAuth.js + API Routes"]
-        FE --> SSR["Server Components (React cache + ISR)"]
+        FE --> SSR["Server Components (SSR + React cache + ISR)"]
     end
 
     AUTH -->|Prisma Client| DB[("PostgreSQL (Neon)")]
-    SSR -->|Read User State & Reviews| DB
-    SSR -->|REST API| BE["Express Backend (:4000)"]
+    SSR -->|Read User State, Watchlist & Diary| DB
+    AUTH -->|REST API| BE["Express Backend (:4000)"]
+    SSR -->|REST API| BE
 
-    subgraph BackendLayer["Backend & Caching"]
-        BE --> CACHE["In-Memory TTL Cache + Startup Warm-Up"]
+    subgraph BackendLayer["Backend, AI & Caching"]
+        BE --> CACHE["In-Memory TTL Cache + Warm-Up"]
+        BE --> AI["Gemini Flash AI Service (ai.service.ts)"]
     end
 
-    CACHE -->|Primary / Local| PX["Proxy Server (:3001)"]
+    CACHE -->|Primary / Local| PX["Cached Proxy Server (:3001)"]
     CACHE -->|Fallback / Remote| VERCEL["Deployed Vercel Proxy"]
     PX -->|Bearer Token| TMDB["TMDB v3 API"]
     VERCEL -->|Bearer Token| TMDB
+    AI -->|Structured JSON| GEM["Google Gemini API"]
 ```
 
-### 2. User Activity & Review Persistence Flow
+### 2. User Activity & Ask AI Recommendation Flow
 
 ```mermaid
 flowchart TD
-    START["Visit /content/movie/id or /content/tv/id"] --> CHECK{"Authenticated Session?"}
-    CHECK -- No --> PROMPT["Show Sign In Prompt + Share"]
-    CHECK -- Yes --> LOAD["Load Persisted Status (watched, liked, inWatchlist, rating)"]
+    START["Visit /content/:type/:id or /ask-ai"] --> CHECK{"Authenticated Session?"}
+    CHECK -- No --> PROMPT["Show Sign In Gate / Prompt"]
+    CHECK -- Yes --> ACT["Log Activity or Open Ask AI"]
 
-    LOAD --> WATCH["Click Watch -> Watched"]
-    LOAD --> LOVE["Click Love -> Loved"]
-    LOAD --> WL["Click Watchlist -> Added"]
-    LOAD --> STAR["Click 0.5-5.0 Star Rating"]
-    LOAD --> REV["Click Review or Log"]
+    ACT --> WATCH["Watch / Love / Watchlist / Rate"]
+    ACT --> DIARY["Review + Watched On Date Picker"]
+    ACT --> ASK["Ask AI: History | Genre | Prompt"]
 
-    WATCH -->|POST /api/watchedMovie| DB1[("Upsert Media & Toggle WatchedMovie\n(Clears Watchlist if watched)")]
-    LOVE -->|POST /api/watchedMovie/like| DB2[("Toggle WatchedMovie.liked")]
-    WL -->|POST /api/watchlist| DB3[("Upsert Media & Toggle Watchlist")]
-    STAR -->|POST /api/review action: saveRating| DB4[("Ensure Watched + Save Float Rating")]
-    REV -->|POST /api/review action: saveReview| DB5[("Ensure Watched + Save Review & Rating")]
-
-    DB1 --> REFRESH["router.refresh() & Persist Across Reloads"]
-    DB2 --> REFRESH
-    DB3 --> REFRESH
-    DB4 --> REFRESH
-    DB5 --> REFRESH
-
-    REFRESH --> PAGES["Reflected on /profile, /movie, /series, /reviews, /watchlist"]
+    WATCH --> DB1[("PostgreSQL via /api/watchedMovie, /api/watchlist, /api/review")]
+    DIARY --> DB1
+    ASK --> PRISMA["Fetch Qualifying >3★ Seeds & Exclusions"]
+    PRISMA --> TMDB_POOL["Fetch TMDB Candidates via Proxy"]
+    TMDB_POOL --> GEMINI["Gemini Flash Ranks & Explains Verified TMDB IDs"]
+    GEMINI --> CARDS["Render Verified Recommendation Cards + Watchlist Toggle"]
 ```
 
 ---
@@ -113,10 +114,10 @@ flowchart TD
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | Next.js 15.5.2 (App Router), React 19, TypeScript 5, Tailwind CSS 4, Framer Motion, Zustand, Lucide & React Icons |
+| **Frontend** | Next.js 15.5.2 (App Router, `next/image`), React 19, TypeScript 5, Tailwind CSS 4, Framer Motion, Zustand, QRCode, Lucide & React Icons |
 | **Auth & ORM** | NextAuth.js 4 (Credentials + Google Provider), Prisma 6, PostgreSQL (Neon), bcrypt |
-| **Backend** | Node.js, Express 5, TypeScript, Axios, In-Memory TTL Cache |
-| **TMDB Proxy** | Express 5, TypeScript, Axios, TMDB v3 API (`discover`, `movie`, `tv`, `credits`, `similar`, `watch/providers`) |
+| **Backend & AI** | Node.js, Express 5, TypeScript, Axios, Google Gemini Flash API (`ai.service.ts`), In-Memory TTL Cache |
+| **TMDB Proxy** | Express 5, TypeScript, Axios, In-Memory TTL Cache + Request Deduplication, TMDB v3 API |
 
 ---
 
@@ -130,17 +131,23 @@ ReviewBoxd/
 ├── docs/
 │   └── images/                   # README banner & live application screenshots
 ├── frontend/                     # Next.js 15 frontend + NextAuth + Prisma API routes (:3000)
-│   ├── prisma/schema.prisma      # User, Media, Watchlist, WatchedMovie, Reviews, ReviewReply
+│   ├── prisma/schema.prisma      # User, Media, Watchlist, WatchedMovie, Reviews, ReviewReply + indexes
 │   └── src/
-│       ├── app/                  # App Router pages & /api routes
-│       ├── components/           # Navbar, HomeClient, UpcomingCard, MediaActionCard, StarRating, etc.
+│       ├── app/                  # App Router pages (/ask-ai, /settings, /profile, /diary, etc.) & /api routes
+│       ├── components/           # Navbar, PosterCard, HomeClient, AskAiClient, MediaActionCard, CinemaLoader, etc.
 │       ├── icons/                # Custom & react-icons wrappers
-│       └── lib/                  # Prisma client, auth, TMDB fetchers, user media status
-├── backend/                      # Express API server with TTL cache & fallbacks (:4000)
+│       └── lib/                  # Prisma client, auth, TMDB fetchers & image helpers, Ask AI server utils
+├── backend/                      # Express API server with TTL cache, Gemini AI & recommendation engine (:4000)
+│   ├── .env.example              # Backend environment template (includes GEMINI_API_KEY placeholder)
 │   └── src/
 │       ├── index.ts
-│       └── routes/movies.ts
-└── proxy-server/                 # Express TMDB proxy service (:3001)
+│       ├── routes/
+│       │   ├── movies.ts
+│       │   └── recommendations.ts
+│       └── services/
+│           ├── ai.service.ts
+│           └── recommendation.service.ts
+└── proxy-server/                 # Cached Express TMDB proxy service (:3001)
     └── src/index.ts
 ```
 
@@ -148,7 +155,7 @@ ReviewBoxd/
 
 ## ⚙️ Environment Variables
 
-Create `.env` files in `frontend/`, `backend/`, and `proxy-server/`:
+Create `.env` files in `frontend/`, `backend/` (see `backend/.env.example`), and `proxy-server/`:
 
 ### `frontend/.env`
 ```env
@@ -166,6 +173,7 @@ BACKEND_URL="http://localhost:4000"
 DATABASE_URL="postgresql://..."
 PORT_BACKEND="4000"
 PROXY_BASE_URL="http://localhost:3001"
+GEMINI_API_KEY="YOUR_GEMINI_API_KEY_HERE"
 ```
 
 ### `proxy-server/.env`
@@ -219,18 +227,28 @@ npm run build      # Builds backend, proxy-server, and frontend
 | `GET` | `/tv/popular?limit=20\|50` | Popular TV series (10 on home, 50 on `/popular/shows`) |
 | `GET` | `/movies/upcoming` | Upcoming movies (`> today`, ascending date + release place) |
 | `GET` | `/tv/upcoming` | Upcoming TV series (`> today`, ascending date + platform) |
-| `GET` | `/movies/page/:page` | Paginated movie catalog (100 per page) |
-| `GET` | `/series/page/:page` | Paginated series catalog (100 per page) |
+| `GET` | `/movies/page/:page` | Paginated movie catalog (40 per page) |
+| `GET` | `/series/page/:page` | Paginated series catalog (40 per page) |
 | `GET` | `/content/:media_type/:id` | Detailed movie/series metadata + cast & crew |
 | `GET` | `/content/:media_type/:id/similar?limit=10\|40` | Similar movies or TV series |
 | `GET` | `/search?q=...` | Multi-search across movies and TV shows |
 | `GET` | `/posters` | Cached `w342` poster URLs for the background wall |
+| `GET` | `/api/recommendations/genres` | Cached TMDB movie & TV genre lists |
+| `POST` | `/api/recommendations/watch-history` | Gemini-ranked TMDB picks from recent `> 3★` watched seeds |
+| `POST` | `/api/recommendations/genre` | Multi-genre intersection TMDB + Gemini recommendations |
+| `POST` | `/api/recommendations/ask` | Natural-language Ask AI prompt filter extraction & ranking |
 
 ### Frontend API Routes (`:3000/api`)
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `POST` | `/api/auth/signup` | Register a new account |
+| `GET` | `/api/posters` | Cached proxy route for background wall posters |
+| `PUT` | `/api/profile` | Update user profile details & avatar |
 | `GET/POST` | `/api/watchedMovie` | Toggle watched state & fetch user's watched history |
 | `POST` | `/api/watchedMovie/like` | Toggle `liked` state on a watched movie/series |
 | `GET/POST` | `/api/watchlist` | Toggle & fetch user's watchlist |
-| `POST` | `/api/review` | Save half-star ratings (`saveRating`) or full reviews (`saveReview`) |
+| `POST` | `/api/review` | Save half-star ratings (`saveRating`) or reviews with `watchedAt` (`saveReview`) |
+| `GET` | `/api/recommendations/watch-history` | Auth-gated Ask AI watch history endpoint |
+| `GET` | `/api/recommendations/genres` | Auth-gated Ask AI genres endpoint |
+| `POST` | `/api/recommendations/genre` | Auth-gated Ask AI multi-genre endpoint |
+| `POST` | `/api/recommendations/ask` | Auth-gated Ask AI prompt endpoint |

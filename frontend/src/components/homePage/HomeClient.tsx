@@ -90,8 +90,8 @@ export default function HomeClient({
                 <div className="h-px w-full bg-[#D4AF37]/20 my-2"></div>
                 <div className="w-full">
                     <div className="flex flex-row gap-3 sm:gap-5 py-3 w-full overflow-x-auto no-scrollbar scroll-smooth">
-                        {movies.map((movie) => (
-                            <FetchMovieCard key={movie.id} movie={movie} />
+                        {movies.map((movie, index) => (
+                            <FetchMovieCard key={movie.id} movie={movie} priority={index < 5} />
                         ))}
                         <ViewMoreArrowCard
                             href="/popular/movies"

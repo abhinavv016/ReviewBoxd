@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import OptionsIcon from "@/icons/OptionsIcon";
 import { Check, Copy, Download, QrCode, X } from "lucide-react";
 import QRCode from "qrcode";
@@ -110,9 +111,12 @@ export default function ProfileOptionsMenu({
 
                 <div className="mt-5 p-3 rounded-xl bg-[#F5F2EB] border-2 border-[#D4AF37]/50 shadow-lg">
                     {qrDataUrl ? (
-                        <img
+                        <Image
                             src={qrDataUrl}
                             alt={`QR code for ${username}'s profile`}
+                            width={224}
+                            height={224}
+                            unoptimized
                             className="w-52 h-52 sm:w-56 sm:h-56 block rounded"
                         />
                     ) : (

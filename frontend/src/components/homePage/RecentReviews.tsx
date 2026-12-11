@@ -1,7 +1,4 @@
-"use client";
-
-import { motion } from "framer-motion";
-import Link from "next/link";
+import PosterCard from "./PosterCard";
 
 interface Media {
     id: string;
@@ -27,23 +24,13 @@ export default function RecentReviews({
             <div className="w-full">
                 <div className="flex flex-row gap-3 sm:gap-5 py-3 w-full overflow-x-auto no-scrollbar scroll-smooth">
                     {recentReviews.map((item) => (
-                        <Link key={item.id} href={`/content/${item.mediaType === "tv" ? "tv" : "movie"}/${item.id}`} className="shrink-0">
-                            <motion.div
-                                whileHover={{ 
-                                    scale: 1.05,
-                                    transition: { duration: 0.2 } 
-                                }}
-                                className="w-[130px] h-[195px] sm:w-[150px] sm:h-[230px] shrink-0 rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-colors"
-                            >
-                                <img
-                                    src={`https://image.tmdb.org/t/p/w500${item.posterPath}`}
-                                    alt={item.title}
-                                    loading="lazy"
-                                    decoding="async"
-                                    className="w-full h-full object-cover rounded-md"
-                                />
-                            </motion.div>
-                        </Link>
+                        <PosterCard
+                            key={item.id}
+                            id={item.id}
+                            title={item.title}
+                            posterPath={item.posterPath}
+                            mediaType={item.mediaType === "tv" ? "tv" : "movie"}
+                        />
                     ))}
                 </div>
             </div>

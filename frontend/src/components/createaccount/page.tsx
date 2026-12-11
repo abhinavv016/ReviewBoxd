@@ -2,7 +2,6 @@
 
 import CrossIcons from "@/icons/crossIcon";
 import { Checkbox } from "@/components/ui/checkbox";
-import axios from "axios";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { signIn } from "next-auth/react";
@@ -31,16 +30,21 @@ export default function CreateAccount({ onClose }: AccountProps) {
 
         try {
             setLoading(true);
-            const res = await axios.post("/api/auth/signup", form);
-            alert(res.data?.message || "Account created successfully!");
+            const res = await fetch("/api/auth/signup", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(form),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                alert(data?.error || data?.message || "Something went wrong!");
+                return;
+            }
+            alert(data?.message || "Account created successfully!");
             onClose();
         } catch (err: unknown) {
             console.error(err);
-            if (axios.isAxiosError(err) && err.response?.data?.error) {
-                alert(err.response.data.error);
-            } else {
-                alert("Something went wrong!");
-            }
+            alert("Something went wrong!");
         } finally {
             setLoading(false);
         }

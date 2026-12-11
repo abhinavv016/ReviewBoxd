@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import CrossIcons from "@/icons/crossIcon";
 import StarRating from "@/components/activity/StarRating";
 import { motion } from "framer-motion";
@@ -7,6 +8,7 @@ import { Calendar } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
 interface MediaItem {
     id: string | number;
@@ -131,18 +133,26 @@ export default function Review({
                 {/* Content */}
                 <div className="flex flex-col sm:flex-row gap-5 mt-5">
                     {/* Poster */}
-                    <div className="w-24 sm:w-36 aspect-[2/3] shrink-0 rounded-lg overflow-hidden border border-[#D4AF37]/25 shadow-lg bg-[#1B1F2A] mx-auto sm:mx-0">
-                        {media.poster_path ? (
-                            <img
-                                src={`https://image.tmdb.org/t/p/w500${media.poster_path}`}
-                                alt={title}
-                                className="w-full h-full object-cover"
-                            />
-                        ) : (
-                            <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-[#A19B8F]">
-                                {title}
-                            </div>
-                        )}
+                    <div className="relative w-24 sm:w-36 aspect-[2/3] shrink-0 rounded-lg overflow-hidden border border-[#D4AF37]/25 shadow-lg bg-[#1B1F2A] mx-auto sm:mx-0">
+                        {(() => {
+                            const posterSrc = getTmdbImageUrl(media.poster_path, "w342");
+                            return posterSrc ? (
+                                <Image
+                                    src={posterSrc}
+                                    alt={title}
+                                    fill
+                                    sizes="144px"
+                                    placeholder="blur"
+                                    blurDataURL={POSTER_BLUR_DATA_URL}
+                                    unoptimized={!isTmdbUrl(posterSrc)}
+                                    className="object-cover"
+                                />
+                            ) : (
+                                <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-[#A19B8F]">
+                                    {title}
+                                </div>
+                            );
+                        })()}
                     </div>
 
                     {/* Review Form Area */}

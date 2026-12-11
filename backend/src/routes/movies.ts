@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 const router = Router();
+const proxyHttp = axios.create({ timeout: 12000 });
 
 const PROXY_URL = process.env.PROXY_BASE_URL;
 
@@ -59,7 +60,7 @@ async function fetchPopularMedia(mediaType: "movie" | "tv", limit: number) {
 
         const pageResponses = await Promise.all(
             Array.from({ length: pagesNeeded }, (_, i) =>
-                axios.get(`${PROXY_URL}/${popularEndpoint}`, { params: { page: i + 1 } })
+                proxyHttp.get(`${PROXY_URL}/${popularEndpoint}`, { params: { page: i + 1 } })
             )
         );
 
@@ -299,6 +300,7 @@ router.get("/movies/upcoming", async (req: Request, res: Response) => {
 
     try {
         const results = await fetchUpcomingMedia("movie", limit);
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
         res.json(results);
     } catch (err) {
         console.error("Failed to fetch upcoming movies:", err);
@@ -312,6 +314,7 @@ router.get("/tv/upcoming", async (req: Request, res: Response) => {
 
     try {
         const results = await fetchUpcomingMedia("tv", limit);
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
         res.json(results);
     } catch (err) {
         console.error("Failed to fetch upcoming TV series:", err);
@@ -325,6 +328,7 @@ router.get("/movies/popular", async (req: Request, res: Response) => {
 
     try {
         const results = await fetchPopularMedia("movie", limit);
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
         res.json(results);
     } catch (err) {
         console.log(err);
@@ -340,6 +344,7 @@ router.get("/tv/popular", async (req: Request, res: Response) => {
 
     try {
         const results = await fetchPopularMedia("tv", limit);
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
         res.json(results);
     } catch (err) {
         console.log(err);
@@ -455,6 +460,7 @@ router.get("/content/:media_type/:id/similar", async (req: Request, res: Respons
             }));
         });
 
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
         return res.json(results);
     } catch (fallbackErr) {
         console.error("Failed fetching similar content:", fallbackErr);
@@ -471,10 +477,11 @@ router.get("/content/:media_type/:id", async (req, res) => {
 
     try {
         const data = await cachedFetch(`content:${media_type}:${id}`, TEN_MIN, async () => {
-            const response = await axios.get(`${PROXY_URL}/${media_type}/${id}`);
+            const response = await proxyHttp.get(`${PROXY_URL}/${media_type}/${id}`);
             const { details, crew } = response.data;
             return { details, crew };
         });
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
         res.json(data);
     } catch (err: any) {
         console.error(
@@ -490,8 +497,11 @@ router.get("/content/tv/:id/season/:season", async(req: Request, res: Response) 
     const{ id, season } = req.params;
 
     try {
-        const response = await axios.get(`${PROXY_URL}/tv/${id}/season/${season}`);
-        const Seasons = response.data
+        const Seasons = await cachedFetch(`season:${id}:${season}`, THIRTY_MIN, async () => {
+            const response = await proxyHttp.get(`${PROXY_URL}/tv/${id}/season/${season}`);
+            return response.data;
+        });
+        res.set("Cache-Control", "public, max-age=600, stale-while-revalidate=1200");
         res.json({
             Seasons
         });
@@ -508,7 +518,7 @@ router.get("/content/tv/:id/season/:season", async(req: Request, res: Response) 
 router.get('/posters', async(req: Request, res: Response) => {
     try{
         const posters = await cachedFetch("posters:w342:84", THIRTY_MIN, async () => {
-            const { data } = await axios.get<string[]>(`${PROXY_URL}/posters`);
+            const { data } = await proxyHttp.get<string[]>(`${PROXY_URL}/posters`);
             return data.slice(0, 84).map((url) => url.replace("/t/p/original/", "/t/p/w342/"));
         });
         res.set("Cache-Control", "public, max-age=1800");
@@ -528,13 +538,14 @@ async function proxyPaginatedCatalog(
     try {
         const data = await cachedFetch(`catalog:${primaryPath}`, TEN_MIN, async () => {
             try {
-                const response = await axios.get(`${PROXY_URL}/${primaryPath}`);
+                const response = await proxyHttp.get(`${PROXY_URL}/${primaryPath}`);
                 return response.data;
             } catch {
-                const fallbackResponse = await axios.get(`${PROXY_URL}/${fallbackPath}`);
+                const fallbackResponse = await proxyHttp.get(`${PROXY_URL}/${fallbackPath}`);
                 return fallbackResponse.data;
             }
         });
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
         return res.json(data);
     } catch (err: any) {
         console.error(`Failed in fetching ${label}:`, err?.message || err);

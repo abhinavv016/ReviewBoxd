@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import {
     AlertCircle,
     Film,
@@ -559,11 +561,16 @@ export default function AskAiClient({
                                                 >
                                                     <div className="relative w-full aspect-[2/3] rounded-md overflow-hidden border border-white/15 group-hover:border-[#D4AF37] bg-[#1B1F2A] transition-colors">
                                                         {seed.posterPath ? (
-                                                            <img
+                                                            <Image
                                                                 src={seed.posterPath}
                                                                 alt={seed.title}
+                                                                fill
+                                                                sizes="72px"
                                                                 loading="lazy"
-                                                                className="w-full h-full object-cover"
+                                                                placeholder="blur"
+                                                                blurDataURL={POSTER_BLUR_DATA_URL}
+                                                                unoptimized={!isTmdbUrl(seed.posterPath)}
+                                                                className="object-cover"
                                                             />
                                                         ) : (
                                                             <div className="w-full h-full flex items-center justify-center p-1 text-[10px] text-center text-[#A19B8F]">

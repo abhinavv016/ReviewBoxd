@@ -1,5 +1,7 @@
 import TopPopularPage from "@/components/popular/TopPopularPage";
 
+export const dynamic = "force-dynamic";
+
 export default function PopularMoviesPage() {
     return (
         <TopPopularPage

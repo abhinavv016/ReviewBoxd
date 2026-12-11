@@ -12,11 +12,61 @@ app.use(express.json());
 
 const TMDB_BEARER_TOKEN = process.env.TMDB_BEARER_TOKEN;
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
-const IMAGE_BASE = "https://image.tmdb.org/t/p/original";
+const IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
 const PORT = process.env.PORT_SERVER || 3001;
 
 if (!TMDB_BEARER_TOKEN) {
     throw new Error("❌ TMDB_BEARER_TOKEN is missing in .env");
+}
+
+const tmdbClient = axios.create({
+    baseURL: TMDB_BASE_URL,
+    timeout: 10000,
+    headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
+});
+
+interface CacheEntry<T> {
+    value: T;
+    expiresAt: number;
+}
+
+const MAX_PROXY_CACHE = 400;
+const tmdbCache = new Map<string, CacheEntry<unknown>>();
+const inflightTmdb = new Map<string, Promise<unknown>>();
+
+const THREE_MIN = 3 * 60 * 1000;
+const FIVE_MIN = 5 * 60 * 1000;
+const TEN_MIN = 10 * 60 * 1000;
+const THIRTY_MIN = 30 * 60 * 1000;
+const SIXTY_MIN = 60 * 60 * 1000;
+
+async function cachedTmdbGet<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+    const now = Date.now();
+    const hit = tmdbCache.get(key);
+    if (hit && hit.expiresAt > now) {
+        return hit.value as T;
+    }
+
+    const pending = inflightTmdb.get(key);
+    if (pending) {
+        return pending as Promise<T>;
+    }
+
+    const promise = loader()
+        .then((val) => {
+            if (tmdbCache.size >= MAX_PROXY_CACHE) {
+                const oldest = tmdbCache.keys().next().value;
+                if (oldest) tmdbCache.delete(oldest);
+            }
+            tmdbCache.set(key, { value: val, expiresAt: Date.now() + ttlMs });
+            return val;
+        })
+        .finally(() => {
+            inflightTmdb.delete(key);
+        });
+
+    inflightTmdb.set(key, promise);
+    return promise;
 }
 
 // ---------------- Routes ---------------- //
@@ -24,12 +74,12 @@ if (!TMDB_BEARER_TOKEN) {
 app.get("/movies/popular", async (req: Request, res: Response) => {
     const page = Number(req.query.page) || 1;
     try {
-        const { data } = await axios.get(`${TMDB_BASE_URL}/movie/popular`, {
-            headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-            params: { page },
+        const data = await cachedTmdbGet(`popular:movie:${page}`, FIVE_MIN, async () => {
+            const resData = await tmdbClient.get("/movie/popular", { params: { page } });
+            return resData.data;
         });
         res.json(data);
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error(error);
         res.status(500).json({ error: "Failed to fetch popular movies" });
     }
@@ -38,12 +88,12 @@ app.get("/movies/popular", async (req: Request, res: Response) => {
 app.get("/tv/popular", async (req: Request, res: Response) => {
     const page = Number(req.query.page) || 1;
     try {
-        const { data } = await axios.get(`${TMDB_BASE_URL}/tv/popular`, {
-            headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-            params: { page },
+        const data = await cachedTmdbGet(`popular:tv:${page}`, FIVE_MIN, async () => {
+            const resData = await tmdbClient.get("/tv/popular", { params: { page } });
+            return resData.data;
         });
         res.json(data);
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error(error);
         res.status(500).json({ error: "Failed to fetch popular TV shows" });
     }
@@ -104,79 +154,74 @@ function pickRegionalTheatricalDate(details: any, fallbackDate: string | null): 
 app.get("/movies/upcoming", async (_req: Request, res: Response) => {
     const { today } = getTodayAndTomorrow();
     try {
-        const [page1, page2] = await Promise.all([
-            axios.get(`${TMDB_BASE_URL}/movie/upcoming`, {
-                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: { region: "IN", language: "en-US", page: 1 },
-            }),
-            axios.get(`${TMDB_BASE_URL}/movie/upcoming`, {
-                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: { region: "IN", language: "en-US", page: 2 },
-            }),
-        ]);
+        const upcomingSorted = await cachedTmdbGet(`upcoming:movie:${today}`, TEN_MIN, async () => {
+            const [page1, page2] = await Promise.all([
+                tmdbClient.get("/movie/upcoming", { params: { region: "IN", language: "en-US", page: 1 } }),
+                tmdbClient.get("/movie/upcoming", { params: { region: "IN", language: "en-US", page: 2 } }),
+            ]);
 
-        const combined = [...(page1.data?.results || []), ...(page2.data?.results || [])];
-        const seen = new Set<number>();
-        const topUpcoming = combined
-            .filter((movie: any) => {
-                if (seen.has(movie.id)) return false;
-                seen.add(movie.id);
-                return Boolean(movie.poster_path) && (movie.release_date || "") > today;
-            })
-            .sort((a: any, b: any) => Number(b.popularity ?? 0) - Number(a.popularity ?? 0))
-            .slice(0, 15);
+            const combined = [...(page1.data?.results || []), ...(page2.data?.results || [])];
+            const seen = new Set<number>();
+            const topUpcoming = combined
+                .filter((movie: any) => {
+                    if (seen.has(movie.id)) return false;
+                    seen.add(movie.id);
+                    return Boolean(movie.poster_path) && (movie.release_date || "") > today;
+                })
+                .sort((a: any, b: any) => Number(b.popularity ?? 0) - Number(a.popularity ?? 0))
+                .slice(0, 15);
 
-        const enriched = await Promise.all(
-            topUpcoming.map(async (movie: any) => {
-                try {
-                    const detailRes = await axios.get(`${TMDB_BASE_URL}/movie/${movie.id}`, {
-                        headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                        params: { append_to_response: "release_dates,watch/providers" },
-                    });
-                    const details = detailRes.data;
-                    const releaseDate = pickRegionalTheatricalDate(details, movie.release_date || null);
-                    if (!releaseDate || releaseDate <= today) return null;
+            const enriched = await Promise.all(
+                topUpcoming.map(async (movie: any) => {
+                    try {
+                        const detailRes = await tmdbClient.get(`/movie/${movie.id}`, {
+                            params: { append_to_response: "release_dates,watch/providers" },
+                        });
+                        const details = detailRes.data;
+                        const releaseDate = pickRegionalTheatricalDate(details, movie.release_date || null);
+                        if (!releaseDate || releaseDate <= today) return null;
 
-                    const providerPlace = pickWatchProvider(details?.["watch/providers"]);
-                    const releaseTypes: number[] = (details?.release_dates?.results || []).flatMap(
-                        (r: any) => (r.release_dates || []).map((d: any) => d.type)
-                    );
-                    const isTheatrical = releaseTypes.includes(3) || releaseTypes.includes(2);
-                    const companyPlace = (details?.production_companies || [])
-                        .map((c: { name?: string }) => formatProviderPlace(c.name))
-                        .find((p: string | null) => p && (p.includes("Netflix") || p.includes("Prime Video") || p.includes("Apple TV+") || p.includes("Disney+")));
+                        const providerPlace = pickWatchProvider(details?.["watch/providers"]);
+                        const releaseTypes: number[] = (details?.release_dates?.results || []).flatMap(
+                            (r: any) => (r.release_dates || []).map((d: any) => d.type)
+                        );
+                        const isTheatrical = releaseTypes.includes(3) || releaseTypes.includes(2);
+                        const companyPlace = (details?.production_companies || [])
+                            .map((c: { name?: string }) => formatProviderPlace(c.name))
+                            .find((p: string | null) => p && (p.includes("Netflix") || p.includes("Prime Video") || p.includes("Apple TV+") || p.includes("Disney+")));
 
-                    const release_place =
-                        providerPlace ||
-                        (isTheatrical ? "In Theatres" : companyPlace || "In Theatres");
+                        const release_place =
+                            providerPlace ||
+                            (isTheatrical ? "In Theatres" : companyPlace || "In Theatres");
 
-                    return {
-                        id: movie.id,
-                        title: movie.title,
-                        release_date: releaseDate,
-                        popularity: Number(movie.popularity ?? 0),
-                        poster_path: movie.poster_path,
-                        release_place,
-                        media_type: "movie",
-                    };
-                } catch {
-                    return {
-                        id: movie.id,
-                        title: movie.title,
-                        release_date: movie.release_date || null,
-                        popularity: Number(movie.popularity ?? 0),
-                        poster_path: movie.poster_path,
-                        release_place: "In Theatres",
-                        media_type: "movie",
-                    };
-                }
-            })
-        );
+                        return {
+                            id: movie.id,
+                            title: movie.title,
+                            release_date: releaseDate,
+                            popularity: Number(movie.popularity ?? 0),
+                            poster_path: movie.poster_path,
+                            release_place,
+                            media_type: "movie",
+                        };
+                    } catch {
+                        return {
+                            id: movie.id,
+                            title: movie.title,
+                            release_date: movie.release_date || null,
+                            popularity: Number(movie.popularity ?? 0),
+                            poster_path: movie.poster_path,
+                            release_place: "In Theatres",
+                            media_type: "movie",
+                        };
+                    }
+                })
+            );
 
-        const upcomingSorted = enriched
-            .filter((item): item is NonNullable<typeof item> => Boolean(item && item.release_date && item.release_date > today))
-            .slice(0, 10)
-            .sort((a, b) => a.release_date!.localeCompare(b.release_date!));
+            return enriched
+                .filter((item): item is NonNullable<typeof item> => Boolean(item && item.release_date && item.release_date > today))
+                .slice(0, 10)
+                .sort((a, b) => a.release_date!.localeCompare(b.release_date!));
+        });
 
         res.json({ results: upcomingSorted });
     } catch (error: any) {
@@ -188,82 +233,81 @@ app.get("/movies/upcoming", async (_req: Request, res: Response) => {
 app.get("/tv/upcoming", async (_req: Request, res: Response) => {
     const { today, tomorrow } = getTodayAndTomorrow();
     try {
-        const [page1, page2] = await Promise.all([
-            axios.get(`${TMDB_BASE_URL}/discover/tv`, {
-                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: {
-                    "first_air_date.gte": tomorrow,
-                    sort_by: "popularity.desc",
-                    include_adult: false,
-                    language: "en-US",
-                    page: 1,
-                },
-            }),
-            axios.get(`${TMDB_BASE_URL}/discover/tv`, {
-                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: {
-                    "first_air_date.gte": tomorrow,
-                    sort_by: "popularity.desc",
-                    include_adult: false,
-                    language: "en-US",
-                    page: 2,
-                },
-            }),
-        ]);
+        const upcomingSorted = await cachedTmdbGet(`upcoming:tv:${today}`, TEN_MIN, async () => {
+            const [page1, page2] = await Promise.all([
+                tmdbClient.get("/discover/tv", {
+                    params: {
+                        "first_air_date.gte": tomorrow,
+                        sort_by: "popularity.desc",
+                        include_adult: false,
+                        language: "en-US",
+                        page: 1,
+                    },
+                }),
+                tmdbClient.get("/discover/tv", {
+                    params: {
+                        "first_air_date.gte": tomorrow,
+                        sort_by: "popularity.desc",
+                        include_adult: false,
+                        language: "en-US",
+                        page: 2,
+                    },
+                }),
+            ]);
 
-        const combined = [...(page1.data?.results || []), ...(page2.data?.results || [])];
-        const seen = new Set<number>();
-        const baseShows = combined
-            .filter((show: any) => {
-                if (seen.has(show.id)) return false;
-                seen.add(show.id);
-                return Boolean(show.poster_path) && (show.first_air_date || "") > today;
-            })
-            .slice(0, 20);
+            const combined = [...(page1.data?.results || []), ...(page2.data?.results || [])];
+            const seen = new Set<number>();
+            const baseShows = combined
+                .filter((show: any) => {
+                    if (seen.has(show.id)) return false;
+                    seen.add(show.id);
+                    return Boolean(show.poster_path) && (show.first_air_date || "") > today;
+                })
+                .slice(0, 20);
 
-        const enriched = await Promise.all(
-            baseShows.map(async (show: any) => {
-                try {
-                    const detailRes = await axios.get(`${TMDB_BASE_URL}/tv/${show.id}`, {
-                        headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                        params: { append_to_response: "watch/providers" },
-                    });
-                    const details = detailRes.data;
-                    const releaseDate =
-                        details?.next_episode_to_air?.air_date ||
-                        details?.first_air_date ||
-                        show.first_air_date ||
-                        null;
-                    if (!releaseDate || releaseDate <= today) return null;
+            const enriched = await Promise.all(
+                baseShows.map(async (show: any) => {
+                    try {
+                        const detailRes = await tmdbClient.get(`/tv/${show.id}`, {
+                            params: { append_to_response: "watch/providers" },
+                        });
+                        const details = detailRes.data;
+                        const releaseDate =
+                            details?.next_episode_to_air?.air_date ||
+                            details?.first_air_date ||
+                            show.first_air_date ||
+                            null;
+                        if (!releaseDate || releaseDate <= today) return null;
 
-                    const providerPlace = pickWatchProvider(details?.["watch/providers"]);
-                    const networkPlace = formatProviderPlace(details?.networks?.[0]?.name);
+                        const providerPlace = pickWatchProvider(details?.["watch/providers"]);
+                        const networkPlace = formatProviderPlace(details?.networks?.[0]?.name);
 
-                    return {
-                        id: show.id,
-                        name: show.name,
-                        release_date: releaseDate,
-                        poster_path: show.poster_path,
-                        release_place: providerPlace || networkPlace || "On Streaming",
-                        media_type: "tv",
-                    };
-                } catch {
-                    return {
-                        id: show.id,
-                        name: show.name,
-                        release_date: show.first_air_date || null,
-                        poster_path: show.poster_path,
-                        release_place: "On Streaming",
-                        media_type: "tv",
-                    };
-                }
-            })
-        );
+                        return {
+                            id: show.id,
+                            name: show.name,
+                            release_date: releaseDate,
+                            poster_path: show.poster_path,
+                            release_place: providerPlace || networkPlace || "On Streaming",
+                            media_type: "tv",
+                        };
+                    } catch {
+                        return {
+                            id: show.id,
+                            name: show.name,
+                            release_date: show.first_air_date || null,
+                            poster_path: show.poster_path,
+                            release_place: "On Streaming",
+                            media_type: "tv",
+                        };
+                    }
+                })
+            );
 
-        const upcomingSorted = enriched
-            .filter((item): item is NonNullable<typeof item> => Boolean(item && item.release_date && item.release_date > today))
-            .sort((a, b) => a.release_date!.localeCompare(b.release_date!))
-            .slice(0, 10);
+            return enriched
+                .filter((item): item is NonNullable<typeof item> => Boolean(item && item.release_date && item.release_date > today))
+                .sort((a, b) => a.release_date!.localeCompare(b.release_date!))
+                .slice(0, 10);
+        });
 
         res.json({ results: upcomingSorted });
     } catch (error: any) {
@@ -277,12 +321,12 @@ app.get("/search", async (req: Request, res: Response) => {
     if (!query) return res.status(400).json({ error: "Query is required" });
 
     try {
-        const { data } = await axios.get(`${TMDB_BASE_URL}/search/multi`, {
-            headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-            params: { query },
+        const data = await cachedTmdbGet(`search:${query.toLowerCase().trim()}`, THREE_MIN, async () => {
+            const resData = await tmdbClient.get("/search/multi", { params: { query } });
+            return resData.data;
         });
         res.json({ content: data.results });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error(error);
         res.status(500).json({ error: "Failed to search TMDB" });
     }
@@ -290,22 +334,19 @@ app.get("/search", async (req: Request, res: Response) => {
 
 app.get("/genres", async (_req: Request, res: Response) => {
     try {
-        const [movieRes, tvRes] = await Promise.all([
-            axios.get(`${TMDB_BASE_URL}/genre/movie/list`, {
-                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: { language: "en-US" },
-            }),
-            axios.get(`${TMDB_BASE_URL}/genre/tv/list`, {
-                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: { language: "en-US" },
-            }),
-        ]);
-        res.json({
-            movie: movieRes.data?.genres || [],
-            tv: tvRes.data?.genres || [],
+        const genres = await cachedTmdbGet("tmdb:genres", SIXTY_MIN, async () => {
+            const [movieRes, tvRes] = await Promise.all([
+                tmdbClient.get("/genre/movie/list", { params: { language: "en-US" } }),
+                tmdbClient.get("/genre/tv/list", { params: { language: "en-US" } }),
+            ]);
+            return {
+                movie: movieRes.data?.genres || [],
+                tv: tvRes.data?.genres || [],
+            };
         });
-    } catch (error: any) {
-        console.error("Failed fetching TMDB genres:", error.response?.status, error.response?.data || error.message);
+        res.json(genres);
+    } catch (error: unknown) {
+        console.error("Failed fetching TMDB genres:", error);
         res.status(500).json({ error: "Failed to fetch TMDB genres" });
     }
 });
@@ -343,14 +384,15 @@ app.get("/discover/:media_type", async (req: Request, res: Response) => {
         }
     }
 
+    const cacheKey = `discover:${media_type}:${JSON.stringify(params)}`;
     try {
-        const { data } = await axios.get(`${TMDB_BASE_URL}/discover/${media_type}`, {
-            headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-            params,
+        const data = await cachedTmdbGet(cacheKey, TEN_MIN, async () => {
+            const resData = await tmdbClient.get(`/discover/${media_type}`, { params });
+            return resData.data;
         });
         res.json(data);
-    } catch (error: any) {
-        console.error(`Failed discovering ${media_type}:`, error.response?.status, error.response?.data || error.message);
+    } catch (error: unknown) {
+        console.error(`Failed discovering ${media_type}:`, error);
         res.status(500).json({ error: `Failed to discover ${media_type}` });
     }
 });
@@ -364,13 +406,15 @@ app.get("/:media_type/:id/recommendations", async (req: Request, res: Response) 
     }
 
     try {
-        const { data } = await axios.get(`${TMDB_BASE_URL}/${media_type}/${id}/recommendations`, {
-            headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-            params: { page, language: "en-US" },
+        const data = await cachedTmdbGet(`rec:${media_type}:${id}:${page}`, TEN_MIN, async () => {
+            const resData = await tmdbClient.get(`/${media_type}/${id}/recommendations`, {
+                params: { page, language: "en-US" },
+            });
+            return resData.data;
         });
         res.json(data);
-    } catch (error: any) {
-        console.error("Failed fetching TMDB recommendations:", error.response?.status, error.response?.data || error.message);
+    } catch (error: unknown) {
+        console.error("Failed fetching TMDB recommendations:", error);
         res.status(500).json({ error: "Failed to fetch TMDB recommendations" });
     }
 });
@@ -384,32 +428,37 @@ app.get("/:media_type/:id/similar", async (req: Request, res: Response) => {
     }
 
     try {
-        const { data } = await axios.get(`${TMDB_BASE_URL}/${media_type}/${id}/similar`, {
-            headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-            params: { page },
+        const data = await cachedTmdbGet(`similar:${media_type}:${id}:${page}`, TEN_MIN, async () => {
+            const resData = await tmdbClient.get(`/${media_type}/${id}/similar`, { params: { page } });
+            return resData.data;
         });
         res.json(data);
-    } catch (error: any) {
-        console.error("Failed fetching similar content:", error.response?.status, error.response?.data || error.message);
+    } catch (error: unknown) {
+        console.error("Failed fetching similar content:", error);
         res.status(500).json({ error: "Failed to fetch similar content" });
     }
 });
 
 app.get("/:media_type/:id", async (req: Request, res: Response) => {
     const { media_type, id } = req.params;
+    if (!["movie", "tv"].includes(media_type || "")) {
+        return res.status(400).json({ error: "Invalid media_type" });
+    }
 
     try {
-        const [details, crew] = await Promise.all([
-            axios.get(`${TMDB_BASE_URL}/${media_type}/${id}`, { headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` } }),
-            axios.get(`${TMDB_BASE_URL}/${media_type}/${id}/credits`, { headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` } }),
-        ]);
-
-        res.json({
-            details: details.data,
-            crew: crew.data,
+        const data = await cachedTmdbGet(`detail:${media_type}:${id}`, TEN_MIN, async () => {
+            const [details, crew] = await Promise.all([
+                tmdbClient.get(`/${media_type}/${id}`),
+                tmdbClient.get(`/${media_type}/${id}/credits`),
+            ]);
+            return {
+                details: details.data,
+                crew: crew.data,
+            };
         });
-    } catch (error: any) {
-        console.error("Failed fetching content:", error.response?.status, error.response?.data || error.message);
+        res.json(data);
+    } catch (error: unknown) {
+        console.error("Failed fetching content:", error);
         res.status(500).json({ error: "Failed to fetch content" });
     }
 });
@@ -417,35 +466,32 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
 app.get("/tv/:id/season/:season", async (req: Request, res: Response) => {
     const { id, season } = req.params;
     try {
-        const response = await axios.get(`${TMDB_BASE_URL}/tv/${id}/season/${season}`, {
-            headers: {
-                Authorization: `Bearer ${TMDB_BEARER_TOKEN}`
-            }
-        })
-        res.json(response.data)
-    } catch (error: any) {
-        console.error("Failed fetching Seasons:", error.response?.status, error.response?.data || error.message);
+        const data = await cachedTmdbGet(`season:${id}:${season}`, THIRTY_MIN, async () => {
+            const response = await tmdbClient.get(`/tv/${id}/season/${season}`);
+            return response.data;
+        });
+        res.json(data);
+    } catch (error: unknown) {
+        console.error("Failed fetching Seasons:", error);
         res.status(500).json({ error: "Failed to fetch Seasons" });
     }
-})
+});
 
-app.get("/posters", async (req: Request, res: Response) => {
-
+app.get("/posters", async (_req: Request, res: Response) => {
     try {
-        const pageRequests = Array.from({ length: 10 }, (_, i) =>
-            axios.get(`${TMDB_BASE_URL}/movie/top_rated?page=${i + 1}`, {
-                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-            })
-        )
-        const response = await Promise.all(pageRequests)
-
-        const posters = response.flatMap(response =>
-            response.data.results.map(
-                (movie: { poster_path: string }) => `${IMAGE_BASE}${movie.poster_path}`
-            )
-        )
+        const posters = await cachedTmdbGet("posters:top100:w342", THIRTY_MIN, async () => {
+            const pageRequests = Array.from({ length: 5 }, (_, i) =>
+                tmdbClient.get(`/movie/top_rated`, { params: { page: i + 1 } })
+            );
+            const response = await Promise.all(pageRequests);
+            return response.flatMap((r) =>
+                (r.data.results || [])
+                    .filter((movie: { poster_path?: string }) => Boolean(movie.poster_path))
+                    .map((movie: { poster_path: string }) => `${IMAGE_BASE}${movie.poster_path}`)
+            );
+        });
         res.json(posters);
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error(error);
         res.status(500).json({ error: "Failed to fetch the posters" });
     }
@@ -463,29 +509,31 @@ async function handlePaginatedDiscover(
     const startTmdbPage = (page - 1) * tmdbPagesPerRequest + 1;
 
     try {
-        const pageRequests = Array.from({ length: tmdbPagesPerRequest }, (_, i) =>
-            axios.get(`${TMDB_BASE_URL}${endpoint}`, {
-                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
-                params: {
-                    page: startTmdbPage + i,
-                    include_adult: false,
-                    sort_by: "vote_count.desc",
-                    language: "en-US",
-                },
-            })
-        );
+        const payload = await cachedTmdbGet(`catalog:${endpoint}:${page}`, TEN_MIN, async () => {
+            const pageRequests = Array.from({ length: tmdbPagesPerRequest }, (_, i) =>
+                tmdbClient.get(endpoint, {
+                    params: {
+                        page: startTmdbPage + i,
+                        include_adult: false,
+                        sort_by: "vote_count.desc",
+                        language: "en-US",
+                    },
+                })
+            );
 
-        const responses = await Promise.all(pageRequests);
-        const items = responses.flatMap((response) => response.data.results);
-        const uniqueItems = Array.from(new Map(items.map((m) => [m.id, m])).values());
-        res.json({
-            currentPage: page,
-            fetchedTmdbPages: `${startTmdbPage}–${startTmdbPage + tmdbPagesPerRequest - 1}`,
-            [totalKey]: items.length,
-            [resultKey]: uniqueItems,
+            const responses = await Promise.all(pageRequests);
+            const items = responses.flatMap((response) => response.data.results || []);
+            const uniqueItems = Array.from(new Map(items.map((m) => [m.id, m])).values());
+            return {
+                currentPage: page,
+                fetchedTmdbPages: `${startTmdbPage}–${startTmdbPage + tmdbPagesPerRequest - 1}`,
+                [totalKey]: items.length,
+                [resultKey]: uniqueItems,
+            };
         });
-    } catch (error: any) {
-        console.error(`Failed to fetch ${resultKey} from TMDB:`, error.response?.data || error.message);
+        res.json(payload);
+    } catch (error: unknown) {
+        console.error(`Failed to fetch ${resultKey} from TMDB:`, error);
         res.status(500).json({ error: `Failed to fetch ${resultKey} from TMDB` });
     }
 }

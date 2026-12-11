@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
 export interface UserReviewEntry {
     id: number;
@@ -70,11 +72,7 @@ export default function UserReviewsList({ reviews }: { reviews: UserReviewEntry[
                     {filtered.map((item) => {
                         const mediaType = item.media.mediaType === "tv" ? "tv" : "movie";
                         const href = `/content/${mediaType}/${item.mediaId}`;
-                        const posterSrc = item.media.posterPath
-                            ? item.media.posterPath.startsWith("http")
-                                ? item.media.posterPath
-                                : `https://image.tmdb.org/t/p/w500${item.media.posterPath}`
-                            : null;
+                        const posterSrc = getTmdbImageUrl(item.media.posterPath, "w342");
 
                         return (
                             <div
@@ -83,15 +81,19 @@ export default function UserReviewsList({ reviews }: { reviews: UserReviewEntry[
                             >
                                 <Link
                                     href={href}
-                                    className="w-20 sm:w-24 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors"
+                                    className="relative w-20 sm:w-24 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors"
                                 >
                                     {posterSrc ? (
-                                        <img
+                                        <Image
                                             src={posterSrc}
                                             alt={item.media.title}
+                                            fill
+                                            sizes="(max-width: 640px) 80px, 96px"
                                             loading="lazy"
-                                            decoding="async"
-                                            className="w-full h-full object-cover"
+                                            placeholder="blur"
+                                            blurDataURL={POSTER_BLUR_DATA_URL}
+                                            unoptimized={!isTmdbUrl(posterSrc)}
+                                            className="object-cover"
                                         />
                                     ) : (
                                         <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-[#A19B8F]">

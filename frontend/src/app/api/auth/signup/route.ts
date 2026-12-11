@@ -24,11 +24,18 @@ export async function POST(req: Request){
                 username,
                 email,
                 password: hashedPassword
-            }
+            },
+            select: {
+                id: true,
+                username: true,
+                email: true,
+                createdAt: true,
+            },
         })
         return NextResponse.json({ message: "User created", user });
-    }catch(error: any){
+    } catch (error: unknown) {
         console.error(error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        const message = error instanceof Error ? error.message : "Failed to create account";
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }

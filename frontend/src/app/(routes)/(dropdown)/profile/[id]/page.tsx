@@ -1,8 +1,10 @@
+import Image from "next/image";
 import UserIcon from "@/icons/UserIcon";
 import StaticStars from "@/components/activity/StaticStars";
 import ProfileOptionsMenu from "@/components/profileDropdown/ProfileOptionsMenu";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { Globe, Mail } from "lucide-react";
 import { getServerSession } from "next-auth";
 import Link from "next/link";
@@ -63,79 +65,86 @@ export default async function Profile({
     const isOwnProfile = Boolean(session?.user?.id && session.user.id === userId);
     const startOfYear = new Date(new Date().getFullYear(), 0, 1);
 
-    const [
-        recentWatched,
-        recentReviewed,
-        moviesList,
-        seriesList,
-        moviesCount,
-        seriesCount,
-        diaryMovie,
-        reviewsCount,
-        watchedMoviesCount,
-        watchedSeriesCount,
-        watchedThisYearCount,
-    ] = await Promise.all([
+    const [watchedRows, reviewRows, watchlistRows] = await Promise.all([
         prisma.watchedMovie.findMany({
             where: { userId },
-            include: { media: true },
+            select: {
+                id: true,
+                mediaId: true,
+                watchedAt: true,
+                media: {
+                    select: {
+                        id: true,
+                        title: true,
+                        posterPath: true,
+                        mediaType: true,
+                    },
+                },
+            },
             orderBy: { watchedAt: "desc" },
-            take: 4,
         }),
-
         prisma.reviews.findMany({
             where: { userId, content: { not: "" } },
-            include: { media: true },
-            orderBy: { updatedAt: "desc" },
-            take: 3,
-        }),
-
-        prisma.watchlist.findMany({
-            where: { userId, mediaType: "movie" },
-            include: { media: true },
-            take: 5,
-        }),
-
-        prisma.watchlist.findMany({
-            where: { userId, mediaType: "tv" },
-            include: { media: true },
-            take: 5,
-        }),
-
-        prisma.watchlist.count({
-            where: { userId, mediaType: "movie" },
-        }),
-
-        prisma.watchlist.count({
-            where: { userId, mediaType: "tv" },
-        }),
-
-        prisma.reviews.findMany({
-            where: { userId, content: { not: "" } },
-            include: {
-                media: true,
-                watchedMovie: { select: { watchedAt: true, liked: true } },
+            select: {
+                id: true,
+                mediaId: true,
+                content: true,
+                rating: true,
+                likedCount: true,
+                createdAt: true,
+                updatedAt: true,
+                media: {
+                    select: {
+                        id: true,
+                        title: true,
+                        posterPath: true,
+                        mediaType: true,
+                        releaseDate: true,
+                    },
+                },
+                watchedMovie: {
+                    select: {
+                        watchedAt: true,
+                        liked: true,
+                    },
+                },
             },
             orderBy: { createdAt: "desc" },
-            take: 10,
         }),
-
-        prisma.reviews.count({
-            where: { userId, content: { not: "" } },
-        }),
-
-        prisma.watchedMovie.count({
-            where: { userId, media: { mediaType: "movie" } },
-        }),
-
-        prisma.watchedMovie.count({
-            where: { userId, media: { mediaType: "tv" } },
-        }),
-
-        prisma.watchedMovie.count({
-            where: { userId, watchedAt: { gte: startOfYear } },
+        prisma.watchlist.findMany({
+            where: { userId },
+            select: {
+                id: true,
+                mediaId: true,
+                mediaType: true,
+                title: true,
+                posterPath: true,
+            },
         }),
     ]);
+
+    const recentWatched = watchedRows.slice(0, 4);
+    let watchedMoviesCount = 0;
+    let watchedSeriesCount = 0;
+    let watchedThisYearCount = 0;
+    for (const row of watchedRows) {
+        if (row.media.mediaType === "tv") watchedSeriesCount++;
+        else watchedMoviesCount++;
+        if (row.watchedAt >= startOfYear) watchedThisYearCount++;
+    }
+
+    const reviewsCount = reviewRows.length;
+    const diaryMovie = reviewRows.slice(0, 10);
+    const recentReviewed = [...reviewRows]
+        .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+        .slice(0, 3);
+
+    const allMoviesWatchlist = watchlistRows.filter((w) => w.mediaType === "movie");
+    const allSeriesWatchlist = watchlistRows.filter((w) => w.mediaType === "tv");
+    const moviesList = allMoviesWatchlist.slice(0, 5);
+    const seriesList = allSeriesWatchlist.slice(0, 5);
+    const moviesCount = allMoviesWatchlist.length;
+    const seriesCount = allSeriesWatchlist.length;
 
     const stats = [
         { label: "MOVIES", value: watchedMoviesCount, href: `/movie/${username}` },
@@ -151,12 +160,16 @@ export default async function Profile({
                 {/* Profile Header (Avatar + Actions left, Stats right) */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 py-2">
                     <div className="flex items-start sm:items-center gap-4 sm:gap-5">
-                        <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-full bg-[#1B1F2A] flex items-center justify-center border-2 border-[#D4AF37]/40 shadow-lg overflow-hidden">
+                        <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-full bg-[#1B1F2A] flex items-center justify-center border-2 border-[#D4AF37]/40 shadow-lg overflow-hidden">
                             {resolvedUser?.profileImage ? (
-                                <img
+                                <Image
                                     src={resolvedUser.profileImage}
                                     alt={fullName || username}
-                                    className="w-full h-full object-cover"
+                                    fill
+                                    sizes="96px"
+                                    priority
+                                    unoptimized
+                                    className="object-cover"
                                 />
                             ) : (
                                 <UserIcon size={44} />
@@ -276,21 +289,23 @@ export default async function Profile({
                                 <p className="text-sm text-[#A19B8F] py-4">No recent activity yet.</p>
                             ) : (
                                 <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
-                                    {recentWatched.map((item) => {
+                                    {recentWatched.map((item, index) => {
                                         const mediaType = item.media.mediaType === "tv" ? "tv" : "movie";
-                                        const posterSrc = item.media.posterPath
-                                            ? item.media.posterPath.startsWith("http")
-                                                ? item.media.posterPath
-                                                : `https://image.tmdb.org/t/p/w500${item.media.posterPath}`
-                                            : null;
+                                        const posterSrc = getTmdbImageUrl(item.media.posterPath, "w342");
                                         return (
                                             <Link key={item.id} href={`/content/${mediaType}/${item.media.id}`}>
-                                                <div className="w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-transform hover:scale-105">
+                                                <div className="relative w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-transform hover:scale-105">
                                                     {posterSrc ? (
-                                                        <img
+                                                        <Image
                                                             src={posterSrc}
                                                             alt={item.media.title}
-                                                            className="w-full h-full object-cover"
+                                                            fill
+                                                            sizes="(max-width: 640px) 25vw, 180px"
+                                                            priority={index < 4}
+                                                            placeholder="blur"
+                                                            blurDataURL={POSTER_BLUR_DATA_URL}
+                                                            unoptimized={!isTmdbUrl(posterSrc)}
+                                                            className="object-cover"
                                                         />
                                                     ) : (
                                                         <div className="w-full h-full flex items-center justify-center p-2 text-center text-[10px] text-[#A19B8F]">
@@ -321,17 +336,30 @@ export default async function Profile({
                                 <div className="flex flex-col gap-4">
                                     {recentReviewed.map((item) => {
                                         const mediaType = item.media.mediaType === "tv" ? "tv" : "movie";
+                                        const posterSrc = getTmdbImageUrl(item.media.posterPath, "w342");
                                         return (
                                             <div key={item.id} className="flex gap-4 p-3 bg-[#14171F]/80 rounded-lg border border-white/10">
                                                 <Link
                                                     href={`/content/${mediaType}/${item.mediaId}`}
-                                                    className="w-20 sm:w-28 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer"
+                                                    className="relative w-20 sm:w-28 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer"
                                                 >
-                                                    <img
-                                                        src={`https://image.tmdb.org/t/p/w500${item.media.posterPath}`}
-                                                        alt={item.media.title}
-                                                        className="w-full h-full object-cover"
-                                                    />
+                                                    {posterSrc ? (
+                                                        <Image
+                                                            src={posterSrc}
+                                                            alt={item.media.title}
+                                                            fill
+                                                            sizes="112px"
+                                                            loading="lazy"
+                                                            placeholder="blur"
+                                                            blurDataURL={POSTER_BLUR_DATA_URL}
+                                                            unoptimized={!isTmdbUrl(posterSrc)}
+                                                            className="object-cover"
+                                                        />
+                                                    ) : (
+                                                        <div className="w-full h-full flex items-center justify-center p-2 text-center text-[10px] text-[#A19B8F]">
+                                                            {item.media.title}
+                                                        </div>
+                                                    )}
                                                 </Link>
 
                                                 <div className="flex-1 min-w-0 flex flex-col justify-between py-1">
@@ -378,17 +406,32 @@ export default async function Profile({
                                 <p className="text-sm text-[#A19B8F] py-2">No movies in watchlist.</p>
                             ) : (
                                 <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
-                                    {moviesList.map((item) => (
-                                        <Link key={item.id} href={`/content/movie/${item.media.id}`}>
-                                            <div className="w-full aspect-[2/3] rounded-md border border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer">
-                                                <img
-                                                    src={`https://image.tmdb.org/t/p/w500${item.media.posterPath}`}
-                                                    alt={item.media.title}
-                                                    className="w-full h-full object-cover"
-                                                />
-                                            </div>
-                                        </Link>
-                                    ))}
+                                    {moviesList.map((item) => {
+                                        const posterSrc = getTmdbImageUrl(item.posterPath, "w185");
+                                        return (
+                                            <Link key={item.id} href={`/content/movie/${item.mediaId}`}>
+                                                <div className="relative w-full aspect-[2/3] rounded-md border border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer">
+                                                    {posterSrc ? (
+                                                        <Image
+                                                            src={posterSrc}
+                                                            alt={item.title}
+                                                            fill
+                                                            sizes="90px"
+                                                            loading="lazy"
+                                                            placeholder="blur"
+                                                            blurDataURL={POSTER_BLUR_DATA_URL}
+                                                            unoptimized={!isTmdbUrl(posterSrc)}
+                                                            className="object-cover"
+                                                        />
+                                                    ) : (
+                                                        <div className="w-full h-full flex items-center justify-center p-1 text-center text-[9px] text-[#A19B8F]">
+                                                            {item.title}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </Link>
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>
@@ -407,17 +450,32 @@ export default async function Profile({
                                 <p className="text-sm text-[#A19B8F] py-2">No series in watchlist.</p>
                             ) : (
                                 <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
-                                    {seriesList.map((item) => (
-                                        <Link key={item.id} href={`/content/tv/${item.media.id}`}>
-                                            <div className="w-full aspect-[2/3] rounded-md border border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer">
-                                                <img
-                                                    src={`https://image.tmdb.org/t/p/w500${item.media.posterPath}`}
-                                                    alt={item.media.title}
-                                                    className="w-full h-full object-cover"
-                                                />
-                                            </div>
-                                        </Link>
-                                    ))}
+                                    {seriesList.map((item) => {
+                                        const posterSrc = getTmdbImageUrl(item.posterPath, "w185");
+                                        return (
+                                            <Link key={item.id} href={`/content/tv/${item.mediaId}`}>
+                                                <div className="relative w-full aspect-[2/3] rounded-md border border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer">
+                                                    {posterSrc ? (
+                                                        <Image
+                                                            src={posterSrc}
+                                                            alt={item.title}
+                                                            fill
+                                                            sizes="90px"
+                                                            loading="lazy"
+                                                            placeholder="blur"
+                                                            blurDataURL={POSTER_BLUR_DATA_URL}
+                                                            unoptimized={!isTmdbUrl(posterSrc)}
+                                                            className="object-cover"
+                                                        />
+                                                    ) : (
+                                                        <div className="w-full h-full flex items-center justify-center p-1 text-center text-[9px] text-[#A19B8F]">
+                                                            {item.title}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </Link>
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>

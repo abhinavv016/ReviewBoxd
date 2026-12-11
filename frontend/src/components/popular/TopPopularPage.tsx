@@ -8,15 +8,16 @@ interface TopPopularPageProps {
 
 async function fetchTopPopular(endpoint: string): Promise<PosterGridItem[]> {
     const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
-    const res = await fetch(`${backendUrl}${endpoint}`, {
-        next: { revalidate: 300 },
-    });
-
-    if (!res.ok) {
-        throw new Error(`Failed to fetch ${endpoint}`);
+    try {
+        const res = await fetch(`${backendUrl}${endpoint}`, {
+            next: { revalidate: 300 },
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+    } catch {
+        return [];
     }
-
-    return res.json();
 }
 
 export default async function TopPopularPage({ heading, mediaType, endpoint }: TopPopularPageProps) {

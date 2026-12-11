@@ -1,5 +1,3 @@
-import axios from "axios";
-
 export interface Content {
     id: number;
     title: string;
@@ -11,13 +9,18 @@ export interface Content {
 }
 
 export async function fetchContent(query: string): Promise<Content[]> {
+    const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
     try {
-        const res = await axios.get<Content[]>("http://localhost:4000/search", {
-            params: { q: query },
+        const res = await fetch(`${backendUrl}/search?q=${encodeURIComponent(query)}`, {
+            next: { revalidate: 120 },
         });
-        return res.data;
+        if (!res.ok) {
+            throw new Error(`Search failed (${res.status})`);
+        }
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
     } catch (err) {
-        console.error("Error fetching movies:", err);
+        console.error("Error fetching search results:", err);
         throw new Error("Failed to fetch movies");
     }
 }
