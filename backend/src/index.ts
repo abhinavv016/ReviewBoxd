@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import moviesRouter, { warmCache } from "./routes/movies";
+import recommendationsRouter from "./routes/recommendations";
 
 dotenv.config();
 
@@ -24,6 +25,7 @@ if (!PROXY_URL) {
 
 console.log("Using PROXY_URL:", PROXY_URL);
 
+app.use("/api/recommendations", recommendationsRouter);
 app.use("/", moviesRouter);
 
 const PORT = process.env.PORT_BACKEND || 4000;

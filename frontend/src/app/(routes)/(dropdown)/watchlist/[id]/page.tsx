@@ -14,7 +14,7 @@ export default function WatchlistGrid() {
     const { watchlist, setWatchlist, activeTab, setActiveTab } = useWatchlistStore();
     const [loading, setLoading] = useState(true);
     const [page, setPage] = useState(1);
-    const limit = 14;
+    const limit = 40;
 
     useEffect(() => {
         if (status === "unauthenticated") {
@@ -107,14 +107,20 @@ export default function WatchlistGrid() {
 
                     {paginatedList.length > 0 ? (
                         <>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 mt-6">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3 mt-6">
                                 {paginatedList.map((media) => (
                                     <Link key={media.id} href={`/content/${activeTab}/${media.id}`}>
                                         <div className="w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-transform hover:scale-105">
                                             {media.posterPath ? (
                                                 <img
-                                                    src={`https://image.tmdb.org/t/p/w500${media.posterPath}`}
+                                                    src={
+                                                        media.posterPath.startsWith("http")
+                                                            ? media.posterPath
+                                                            : `https://image.tmdb.org/t/p/w500${media.posterPath}`
+                                                    }
                                                     alt={media.title}
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     className="w-full h-full object-cover"
                                                 />
                                             ) : (

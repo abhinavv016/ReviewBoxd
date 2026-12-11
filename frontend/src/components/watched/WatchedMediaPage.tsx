@@ -40,7 +40,7 @@ export default async function WatchedMediaPage({
     const displayUsername = targetUser?.username || session?.user?.username || username;
     const rawPage = Number(pageParam);
     const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 1;
-    const limit = 14;
+    const limit = 40;
     const skip = (page - 1) * limit;
 
     const whereClause = {
@@ -80,7 +80,7 @@ export default async function WatchedMediaPage({
                         <p className="text-sm text-[#A19B8F] py-12 text-center">{emptyText}</p>
                     ) : (
                         <>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 mt-6">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3 mt-6">
                                 {recentWatched.map((item) => {
                                     const posterSrc = item.media.posterPath
                                         ? item.media.posterPath.startsWith("http")

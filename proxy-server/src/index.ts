@@ -288,6 +288,93 @@ app.get("/search", async (req: Request, res: Response) => {
     }
 });
 
+app.get("/genres", async (_req: Request, res: Response) => {
+    try {
+        const [movieRes, tvRes] = await Promise.all([
+            axios.get(`${TMDB_BASE_URL}/genre/movie/list`, {
+                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
+                params: { language: "en-US" },
+            }),
+            axios.get(`${TMDB_BASE_URL}/genre/tv/list`, {
+                headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
+                params: { language: "en-US" },
+            }),
+        ]);
+        res.json({
+            movie: movieRes.data?.genres || [],
+            tv: tvRes.data?.genres || [],
+        });
+    } catch (error: any) {
+        console.error("Failed fetching TMDB genres:", error.response?.status, error.response?.data || error.message);
+        res.status(500).json({ error: "Failed to fetch TMDB genres" });
+    }
+});
+
+app.get("/discover/:media_type", async (req: Request, res: Response) => {
+    const { media_type } = req.params;
+    if (!["movie", "tv"].includes(media_type || "")) {
+        return res.status(400).json({ error: "Invalid media_type" });
+    }
+
+    const allowedParams = [
+        "with_genres",
+        "sort_by",
+        "page",
+        "primary_release_date.gte",
+        "primary_release_date.lte",
+        "first_air_date.gte",
+        "first_air_date.lte",
+        "vote_count.gte",
+        "vote_average.gte",
+        "with_original_language",
+    ];
+
+    const params: Record<string, string | number | boolean> = {
+        include_adult: false,
+        language: "en-US",
+        page: Number(req.query.page) || 1,
+        sort_by: (req.query.sort_by as string) || "popularity.desc",
+    };
+
+    for (const key of allowedParams) {
+        const val = req.query[key];
+        if (typeof val === "string" && val.trim() !== "") {
+            params[key] = val;
+        }
+    }
+
+    try {
+        const { data } = await axios.get(`${TMDB_BASE_URL}/discover/${media_type}`, {
+            headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
+            params,
+        });
+        res.json(data);
+    } catch (error: any) {
+        console.error(`Failed discovering ${media_type}:`, error.response?.status, error.response?.data || error.message);
+        res.status(500).json({ error: `Failed to discover ${media_type}` });
+    }
+});
+
+app.get("/:media_type/:id/recommendations", async (req: Request, res: Response) => {
+    const { media_type, id } = req.params;
+    const page = Number(req.query.page) || 1;
+
+    if (!["movie", "tv"].includes(media_type || "")) {
+        return res.status(400).json({ error: "Invalid media_type" });
+    }
+
+    try {
+        const { data } = await axios.get(`${TMDB_BASE_URL}/${media_type}/${id}/recommendations`, {
+            headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
+            params: { page, language: "en-US" },
+        });
+        res.json(data);
+    } catch (error: any) {
+        console.error("Failed fetching TMDB recommendations:", error.response?.status, error.response?.data || error.message);
+        res.status(500).json({ error: "Failed to fetch TMDB recommendations" });
+    }
+});
+
 app.get("/:media_type/:id/similar", async (req: Request, res: Response) => {
     const { media_type, id } = req.params;
     const page = Number(req.query.page) || 1;
@@ -372,7 +459,7 @@ async function handlePaginatedDiscover(
     res: Response
 ) {
     const page = parseInt(req.params.page!, 10) || 1;
-    const tmdbPagesPerRequest = 5;
+    const tmdbPagesPerRequest = 2;
     const startTmdbPage = (page - 1) * tmdbPagesPerRequest + 1;
 
     try {

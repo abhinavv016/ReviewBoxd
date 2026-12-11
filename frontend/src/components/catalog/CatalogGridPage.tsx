@@ -36,7 +36,7 @@ export default async function CatalogGridPage({
     page,
 }: CatalogGridPageProps) {
     const data = await fetchCatalogPage(endpointPrefix, page);
-    const items: CatalogItem[] = data.movies || data.shows || [];
+    const items: CatalogItem[] = (data.movies || data.shows || []).slice(0, 40);
 
     const nextPage = page + 1;
     const prevPage = page > 1 ? page - 1 : 1;
@@ -53,7 +53,7 @@ export default async function CatalogGridPage({
                 <div className="h-px w-full bg-[#D4AF37]/20 mt-2"></div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-3 sm:gap-4 mt-6">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3 mt-6">
                 {items.map((item) => {
                     const label = item.title || item.name || "Untitled";
                     const posterSrc = item.poster_path

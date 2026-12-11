@@ -8,10 +8,12 @@ import SignInTrigger from "@/components/trigger/SigninTrigger";
 import SearchBar from "@/components/search/searchBar";
 import UserDetails from "../profileDropdown/userDetails";
 import { CinemaInlinePulse } from "../ui/CinemaLoader";
-import { Menu, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Menu, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
 export default function Navbar() {
+    const pathname = usePathname();
     const { data: session, status } = useSession();
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -44,11 +46,30 @@ export default function Navbar() {
                         </div>
                     )}
 
-                    <Link className="text-[#F5F2EB] hover:text-[#D4AF37] transition-colors" href="/movies">
+                    <Link
+                        className={`transition-colors ${
+                            pathname === "/movies" ? "text-[#D4AF37]" : "text-[#F5F2EB] hover:text-[#D4AF37]"
+                        }`}
+                        href="/movies"
+                    >
                         Movies
                     </Link>
-                    <Link className="text-[#F5F2EB] hover:text-[#D4AF37] transition-colors" href="/series">
+                    <Link
+                        className={`transition-colors ${
+                            pathname === "/series" ? "text-[#D4AF37]" : "text-[#F5F2EB] hover:text-[#D4AF37]"
+                        }`}
+                        href="/series"
+                    >
                         Series
+                    </Link>
+                    <Link
+                        className={`inline-flex items-center gap-1.5 transition-colors ${
+                            pathname === "/ask-ai" ? "text-[#D4AF37]" : "text-[#F5F2EB] hover:text-[#D4AF37]"
+                        }`}
+                        href="/ask-ai"
+                    >
+                        <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                        <span>Ask AI</span>
                     </Link>
                     <SearchBar />
                 </nav>
@@ -97,6 +118,16 @@ export default function Navbar() {
                                 className="px-3 py-2 rounded-md hover:bg-white/10 transition-colors"
                             >
                                 Series
+                            </Link>
+                            <Link
+                                href="/ask-ai"
+                                onClick={closeMobileMenu}
+                                className={`inline-flex items-center gap-2 px-3 py-2 rounded-md hover:bg-white/10 transition-colors ${
+                                    pathname === "/ask-ai" ? "text-[#D4AF37]" : ""
+                                }`}
+                            >
+                                <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+                                <span>Ask AI</span>
                             </Link>
 
                             <div className="h-px w-full bg-[#D4AF37]/20 my-1"></div>
