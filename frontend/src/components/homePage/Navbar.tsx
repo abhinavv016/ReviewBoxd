@@ -20,21 +20,21 @@ export default function Navbar() {
     const username = session?.user?.username || session?.user?.email?.split("@")[0];
 
     return (
-        <header className="relative z-40 w-full bg-black/70 backdrop-blur-md border-b border-white/10 text-white">
+        <header className="sticky top-0 z-50 w-full bg-[#0A0B0F]/85 backdrop-blur-xl border-b border-[#D4AF37]/20 text-[#F5F2EB] shadow-[0_4px_24px_rgba(0,0,0,0.45)]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
                 {/* Logo */}
                 <Link
                     href="/"
-                    className="font-bold text-2xl sm:text-3xl md:text-4xl text-white tracking-tight hover:opacity-90 transition-opacity"
+                    className="font-bold text-2xl sm:text-3xl md:text-4xl text-[#F5F2EB] tracking-tight hover:text-[#D4AF37] transition-colors"
                     onClick={closeMobileMenu}
                 >
-                    Reviewboxd
+                    Review<span className="text-[#D4AF37]">boxd</span>
                 </Link>
 
                 {/* Desktop Navigation */}
-                <nav className="hidden md:flex font-semibold items-center gap-6 lg:gap-8 text-sm lg:text-base text-white">
+                <nav className="hidden md:flex font-semibold items-center gap-6 lg:gap-8 text-sm lg:text-base text-[#F5F2EB]">
                     {status === "loading" ? (
-                        <Spinner variant="infinite" className="text-white w-5 h-5" />
+                        <Spinner variant="infinite" className="text-[#D4AF37] w-5 h-5" />
                     ) : session?.user ? (
                         <UserDetails />
                     ) : (
@@ -44,10 +44,10 @@ export default function Navbar() {
                         </div>
                     )}
 
-                    <Link className="text-white hover:text-[#D7E0E8] transition-colors" href="/films">
+                    <Link className="text-[#F5F2EB] hover:text-[#D4AF37] transition-colors" href="/movies">
                         Movies
                     </Link>
-                    <Link className="text-white hover:text-[#D7E0E8] transition-colors" href="/shows">
+                    <Link className="text-[#F5F2EB] hover:text-[#D4AF37] transition-colors" href="/series">
                         Series
                     </Link>
                     <SearchBar />
@@ -58,7 +58,7 @@ export default function Navbar() {
                     type="button"
                     onClick={() => setMobileOpen(!mobileOpen)}
                     aria-label="Toggle Navigation Menu"
-                    className="md:hidden p-2 text-white/90 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+                    className="md:hidden p-2 text-[#F5F2EB]/90 hover:text-[#D4AF37] hover:bg-white/10 rounded-lg transition-colors"
                 >
                     {mobileOpen ? <X size={24} /> : <Menu size={24} />}
                 </button>
@@ -72,12 +72,12 @@ export default function Navbar() {
                         animate={{ opacity: 1, height: "auto" }}
                         exit={{ opacity: 0, height: 0 }}
                         transition={{ duration: 0.25, ease: "easeInOut" }}
-                        className="md:hidden overflow-hidden bg-neutral-950/95 border-b border-white/10 px-4 pt-3 pb-6 text-white shadow-2xl"
+                        className="md:hidden overflow-hidden bg-[#10131B]/95 border-b border-[#D4AF37]/20 px-4 pt-3 pb-6 text-[#F5F2EB] shadow-2xl"
                     >
                         {/* Search on mobile */}
                         <div className="mb-4">
                             <SearchBar
-                                className="w-full px-3.5 py-2.5 bg-neutral-900 border border-white/15 rounded-lg text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-[#04AB1D]"
+                                className="w-full px-3.5 py-2.5 bg-[#1B1F2A] border border-[#D4AF37]/25 rounded-lg text-[#F5F2EB] placeholder-[#7B776E] text-sm focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
                                 onSearch={closeMobileMenu}
                             />
                         </div>
@@ -85,29 +85,29 @@ export default function Navbar() {
                         {/* Mobile Links */}
                         <div className="flex flex-col gap-3 text-base font-medium">
                             <Link
-                                href="/films"
+                                href="/movies"
                                 onClick={closeMobileMenu}
                                 className="px-3 py-2 rounded-md hover:bg-white/10 transition-colors"
                             >
                                 Movies
                             </Link>
                             <Link
-                                href="/shows"
+                                href="/series"
                                 onClick={closeMobileMenu}
                                 className="px-3 py-2 rounded-md hover:bg-white/10 transition-colors"
                             >
                                 Series
                             </Link>
 
-                            <div className="h-px w-full bg-white/10 my-1"></div>
+                            <div className="h-px w-full bg-[#D4AF37]/20 my-1"></div>
 
                             {status === "loading" ? (
                                 <div className="py-2 px-3">
-                                    <Spinner variant="infinite" className="text-white w-5 h-5" />
+                                    <Spinner variant="infinite" className="text-[#D4AF37] w-5 h-5" />
                                 </div>
                             ) : session?.user ? (
                                 <div className="flex flex-col gap-2">
-                                    <div className="text-xs uppercase tracking-wider text-slate-400 px-3 pt-1">
+                                    <div className="text-xs uppercase tracking-wider text-[#A19B8F] px-3 pt-1">
                                         Account ({username})
                                     </div>
                                     <Link
@@ -118,11 +118,11 @@ export default function Navbar() {
                                         Profile
                                     </Link>
                                     <Link
-                                        href={`/films/${username}`}
+                                        href={`/movie/${username}`}
                                         onClick={closeMobileMenu}
                                         className="px-3 py-2 rounded-md hover:bg-white/10 transition-colors"
                                     >
-                                        Watched Films
+                                        Watched Movies
                                     </Link>
                                     <Link
                                         href={`/series/${username}`}
@@ -166,10 +166,10 @@ export default function Navbar() {
                                 </div>
                             ) : (
                                 <div className="flex flex-col gap-2 pt-1">
-                                    <div onClick={closeMobileMenu} className="px-3 py-2">
+                                    <div className="px-3 py-2">
                                         <SignInTrigger />
                                     </div>
-                                    <div onClick={closeMobileMenu} className="px-3 py-2">
+                                    <div className="px-3 py-2">
                                         <CreateAccountTrigger />
                                     </div>
                                 </div>

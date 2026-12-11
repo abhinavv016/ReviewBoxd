@@ -38,6 +38,7 @@ model Media {
   id         String      @id @default(cuid())
   title      String
   posterPath String?
+  mediaType  String      @default("movie")
   watchlists Watchlist[]
   watchedBy  WatchedMovie[]
 
@@ -63,7 +64,7 @@ model Reviews {
   mediaId        String
   watchedMovieId Int?        
   content        String      
-  rating         Int?        
+  rating         Float?        
   likedCount     Int         @default(0)
   replies        ReviewReply[]
   createdAt      DateTime    @default(now())

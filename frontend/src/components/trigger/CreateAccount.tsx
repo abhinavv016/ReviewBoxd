@@ -11,7 +11,7 @@ export default function CreateAccountTrigger() {
     return (
         <>
             <span
-                className="text-white hover:text-[#D7E0E8] cursor-pointer"
+                className="text-[#F5F2EB] hover:text-[#D4AF37] transition-colors cursor-pointer"
                 onClick={handleCreateClick}
             >
                 CREATE ACCOUNT

@@ -7,18 +7,316 @@ const router = Router();
 
 const PROXY_URL = process.env.PROXY_BASE_URL;
 
-router.get("/movies/popular", async (req: Request, res: Response) => {
+interface CacheEntry<T> {
+    value: T;
+    expiresAt: number;
+}
+
+const MAX_CACHE_ENTRIES = 500;
+const responseCache = new Map<string, CacheEntry<unknown>>();
+const inflightRequests = new Map<string, Promise<unknown>>();
+
+async function cachedFetch<T>(key: string, ttlMs: number, fetcher: () => Promise<T>): Promise<T> {
+    const now = Date.now();
+    const cached = responseCache.get(key);
+    if (cached && cached.expiresAt > now) {
+        return cached.value as T;
+    }
+
+    const existing = inflightRequests.get(key);
+    if (existing) {
+        return existing as Promise<T>;
+    }
+
+    const promise = fetcher()
+        .then((value) => {
+            if (responseCache.size >= MAX_CACHE_ENTRIES) {
+                const oldestKey = responseCache.keys().next().value;
+                if (oldestKey) responseCache.delete(oldestKey);
+            }
+            responseCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+            return value;
+        })
+        .finally(() => {
+            inflightRequests.delete(key);
+        });
+
+    inflightRequests.set(key, promise);
+    return promise;
+}
+
+const FIVE_MIN = 5 * 60 * 1000;
+const TEN_MIN = 10 * 60 * 1000;
+const THIRTY_MIN = 30 * 60 * 1000;
+
+async function fetchPopularMedia(mediaType: "movie" | "tv", limit: number) {
+    return cachedFetch(`popular:${mediaType}:${limit}`, FIVE_MIN, async () => {
+        const tmdbPageSize = 20;
+        const pagesNeeded = Math.max(1, Math.ceil(limit / tmdbPageSize));
+        const popularEndpoint = mediaType === "movie" ? "movies/popular" : "tv/popular";
+        const fallbackEndpoint = mediaType === "movie" ? "films/page/1" : "shows/page/1";
+        const fallbackKey = mediaType === "movie" ? "movies" : "shows";
+
+        const pageResponses = await Promise.all(
+            Array.from({ length: pagesNeeded }, (_, i) =>
+                axios.get(`${PROXY_URL}/${popularEndpoint}`, { params: { page: i + 1 } })
+            )
+        );
+
+        const seen = new Set<number>();
+        const items: any[] = [];
+
+        for (const res of pageResponses) {
+            for (const item of res.data?.results || []) {
+                if (!seen.has(item.id)) {
+                    seen.add(item.id);
+                    items.push(item);
+                }
+            }
+        }
+
+        // Fallback when remote proxy ignores ?page= and returns only the first 20 items
+        if (items.length < limit) {
+            try {
+                const fallbackRes = await axios.get(`${PROXY_URL}/${fallbackEndpoint}`);
+                const extraItems = (fallbackRes.data?.[fallbackKey] || [])
+                    .filter((item: any) => !seen.has(item.id))
+                    .sort((a: any, b: any) => Number(b.popularity ?? 0) - Number(a.popularity ?? 0));
+
+                for (const item of extraItems) {
+                    if (items.length >= limit) break;
+                    seen.add(item.id);
+                    items.push(item);
+                }
+            } catch (fallbackErr) {
+                console.warn(`Fallback fetch for ${mediaType} popular failed:`, fallbackErr);
+            }
+        }
+
+        return items.slice(0, limit).map((item: any) => ({
+            id: item.id,
+            ...(mediaType === "movie" ? { title: item.title } : { name: item.name }),
+            release_date: item.release_date || item.first_air_date,
+            media_type: mediaType,
+            poster_path: item.poster_path
+                ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+                : null,
+        }));
+    });
+}
+
+function formatPlatformPlace(name?: string | null): string | null {
+    if (!name) return null;
+    const lower = name.toLowerCase();
+    if (lower.includes("netflix")) return "On Netflix";
+    if (lower.includes("amazon") || lower.includes("prime video")) return "On Prime Video";
+    if (lower.includes("disney+ hotstar") || lower.includes("jiohotstar") || lower.includes("hotstar")) return "On JioHotstar";
+    if (lower.includes("disney")) return "On Disney+";
+    if (lower.includes("apple tv") || lower === "apple") return "On Apple TV+";
+    if (lower.includes("hbo") || lower === "max") return "On Max";
+    if (lower.includes("hulu")) return "On Hulu";
+    if (lower.includes("paramount")) return "On Paramount+";
+    if (lower.includes("peacock")) return "On Peacock";
+    return `On ${name}`;
+}
+
+function inferStreamingCompany(companies: { name?: string }[] = []): string | null {
+    for (const c of companies) {
+        const lower = (c.name || "").toLowerCase();
+        if (lower.includes("netflix")) return "On Netflix";
+        if (lower.includes("amazon")) return "On Prime Video";
+        if (lower.includes("apple")) return "On Apple TV+";
+        if (lower.includes("hulu")) return "On Hulu";
+    }
+    return null;
+}
+
+const LOCAL_PROXY_URL = `http://localhost:${process.env.PORT_SERVER || 3001}`;
+
+async function fetchUpcomingMedia(mediaType: "movie" | "tv", limit = 10) {
+    const today = new Date().toISOString().slice(0, 10);
+    return cachedFetch(`upcoming:v3:${today}:${mediaType}:${limit}`, TEN_MIN, async () => {
+        const proxyEndpoint = mediaType === "movie" ? "movies/upcoming" : "tv/upcoming";
+        const proxyCandidates = Array.from(new Set([LOCAL_PROXY_URL, PROXY_URL].filter(Boolean) as string[]));
+
+        for (const base of proxyCandidates) {
+            try {
+                const response = await axios.get(`${base}/${proxyEndpoint}`);
+                const results = response.data?.results || [];
+                if (Array.isArray(results) && results.length > 0) {
+                    const filteredSorted = results
+                        .filter((item: any) => {
+                            const dateStr = item.release_date || item.first_air_date || "";
+                            return Boolean(dateStr) && dateStr > today;
+                        })
+                        .sort((a: any, b: any) => {
+                            const da = String(a.release_date || a.first_air_date || "");
+                            const db = String(b.release_date || b.first_air_date || "");
+                            return da.localeCompare(db);
+                        })
+                        .slice(0, limit)
+                        .map((item: any) => ({
+                            id: item.id,
+                            ...(mediaType === "movie" ? { title: item.title } : { name: item.name }),
+                            release_date: item.release_date || item.first_air_date || null,
+                            release_place: item.release_place || (mediaType === "movie" ? "In Theatres" : "On Streaming"),
+                            media_type: mediaType,
+                            poster_path: item.poster_path
+                                ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+                                : null,
+                        }));
+                    if (filteredSorted.length > 0) {
+                        return filteredSorted;
+                    }
+                }
+            } catch {
+                // Try next proxy candidate or fallback below
+            }
+        }
+
+        const popularEndpoint = mediaType === "movie" ? "movies/popular" : "tv/popular";
+        const [popularRes, popularPage2Res] = await Promise.all([
+            axios.get(`${PROXY_URL}/${popularEndpoint}`, { params: { page: 1 } }),
+            axios.get(`${PROXY_URL}/${popularEndpoint}`, { params: { page: 2 } }).catch(() => ({ data: { results: [] } })),
+        ]);
+
+        const seen = new Set<number>();
+        const combined: any[] = [];
+        for (const item of [...(popularRes.data?.results || []), ...(popularPage2Res.data?.results || [])]) {
+            if (!seen.has(item.id) && item.poster_path) {
+                seen.add(item.id);
+                combined.push(item);
+            }
+        }
+
+        if (mediaType === "movie") {
+            const upcomingCandidates = combined
+                .filter((m) => (m.release_date || "") > today)
+                .sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)))
+                .slice(0, limit);
+
+            const enriched = await Promise.all(
+                upcomingCandidates.map(async (movie: any) => {
+                    try {
+                        const detailRes = await axios.get(`${PROXY_URL}/movie/${movie.id}`);
+                        const details = detailRes.data?.details || {};
+                        if (details.status === "Released") return null;
+                        const releaseDate = details.release_date || movie.release_date || null;
+                        if (!releaseDate || releaseDate <= today) return null;
+                        const streamingPlace = inferStreamingCompany(details.production_companies);
+                        return {
+                            id: movie.id,
+                            title: movie.title,
+                            release_date: releaseDate,
+                            release_place: streamingPlace || "In Theatres",
+                            media_type: "movie" as const,
+                            poster_path: movie.poster_path
+                                ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
+                                : null,
+                        };
+                    } catch {
+                        return {
+                            id: movie.id,
+                            title: movie.title,
+                            release_date: movie.release_date || null,
+                            release_place: "In Theatres",
+                            media_type: "movie" as const,
+                            poster_path: movie.poster_path
+                                ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
+                                : null,
+                        };
+                    }
+                })
+            );
+
+            return enriched
+                .filter((m): m is NonNullable<typeof m> => Boolean(m && m.release_date && m.release_date > today))
+                .sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)));
+        }
+
+        const tvCandidates = combined.slice(0, 18);
+        const enrichedTv = await Promise.all(
+            tvCandidates.map(async (show: any) => {
+                try {
+                    const detailRes = await axios.get(`${PROXY_URL}/tv/${show.id}`);
+                    const details = detailRes.data?.details || {};
+                    const nextAir = details.next_episode_to_air?.air_date || null;
+                    const firstAir = details.first_air_date || show.first_air_date || null;
+                    const releaseDate =
+                        nextAir && nextAir > today
+                            ? nextAir
+                            : firstAir && firstAir > today
+                              ? firstAir
+                              : null;
+                    const networkName = details.networks?.[0]?.name || null;
+                    const releasePlace =
+                        formatPlatformPlace(networkName) ||
+                        inferStreamingCompany(details.production_companies) ||
+                        "On Streaming";
+                    return {
+                        id: show.id,
+                        name: show.name,
+                        release_date: releaseDate,
+                        release_place: releasePlace,
+                        media_type: "tv" as const,
+                        poster_path: show.poster_path
+                            ? `https://image.tmdb.org/t/p/w500${show.poster_path}`
+                            : null,
+                    };
+                } catch {
+                    return {
+                        id: show.id,
+                        name: show.name,
+                        release_date: null,
+                        release_place: "On Streaming",
+                        media_type: "tv" as const,
+                        poster_path: show.poster_path
+                            ? `https://image.tmdb.org/t/p/w500${show.poster_path}`
+                            : null,
+                    };
+                }
+            })
+        );
+
+        return enrichedTv
+            .filter((t) => Boolean(t.release_date) && (t.release_date as string) > today)
+            .sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)))
+            .slice(0, limit);
+    });
+}
+
+router.get("/movies/upcoming", async (req: Request, res: Response) => {
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 20) : 10;
+
     try {
-        const response = await axios.get(`${PROXY_URL}/movies/popular`);
-        const results =
-            response.data.results?.map((movie: any) => ({
-                id: movie.id,
-                title: movie.title,
-                release_date: movie.release_date,
-                poster_path: movie.poster_path
-                    ? `https://image.tmdb.org/t/p/original${movie.poster_path}`
-                    : null,
-            })) || [];
+        const results = await fetchUpcomingMedia("movie", limit);
+        res.json(results);
+    } catch (err) {
+        console.error("Failed to fetch upcoming movies:", err);
+        res.status(500).json({ error: "Failed to fetch upcoming movies" });
+    }
+});
+
+router.get("/tv/upcoming", async (req: Request, res: Response) => {
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 20) : 10;
+
+    try {
+        const results = await fetchUpcomingMedia("tv", limit);
+        res.json(results);
+    } catch (err) {
+        console.error("Failed to fetch upcoming TV series:", err);
+        res.status(500).json({ error: "Failed to fetch upcoming TV series" });
+    }
+});
+
+router.get("/movies/popular", async (req: Request, res: Response) => {
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 20;
+
+    try {
+        const results = await fetchPopularMedia("movie", limit);
         res.json(results);
     } catch (err) {
         console.log(err);
@@ -29,17 +327,11 @@ router.get("/movies/popular", async (req: Request, res: Response) => {
 });
 
 router.get("/tv/popular", async (req: Request, res: Response) => {
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 20;
+
     try {
-        const response = await axios.get(`${PROXY_URL}/tv/popular`);
-        const results =
-            response.data.results?.map((tv: any) => ({
-                id: tv.id,
-                name: tv.name,
-                release_date: tv.release_date,
-                poster_path: tv.poster_path
-                    ? `https://image.tmdb.org/t/p/original${tv.poster_path}`
-                    : null,
-            })) || [];
+        const results = await fetchPopularMedia("tv", limit);
         res.json(results);
     } catch (err) {
         console.log(err);
@@ -56,22 +348,24 @@ router.get("/search", async (req: Request, res: Response) => {
         return res.status(400).json({ error: "Query is required!!" });
     }
     try {
-        const response = await axios.get(`${PROXY_URL}/search`, {
-            params: { query },
-        });
-        const { content } = response.data;
+        const results = await cachedFetch(`search:${query.toLowerCase()}`, FIVE_MIN, async () => {
+            const response = await axios.get(`${PROXY_URL}/search`, {
+                params: { query },
+            });
+            const { content } = response.data;
 
-        const results = content.map((item: any) => ({
-            id: item.id,
-            title: item.title || item.name,
-            release_date: item.release_date || item.first_air_date,
-            overview: item.overview,
-            popularity: item.popularity,
-            media_type: item.media_type,
-            poster_path: item.poster_path
-                ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-                : null,
-        }));
+            return content.map((item: any) => ({
+                id: item.id,
+                title: item.title || item.name,
+                release_date: item.release_date || item.first_air_date,
+                overview: item.overview,
+                popularity: item.popularity,
+                media_type: item.media_type,
+                poster_path: item.poster_path
+                    ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+                    : null,
+            }));
+        });
 
         res.json(results);
     } catch (err) {
@@ -79,6 +373,84 @@ router.get("/search", async (req: Request, res: Response) => {
         res
             .status(500)
             .json({ error: "Something went wrong while fetching movies" });
+    }
+});
+
+router.get("/content/:media_type/:id/similar", async (req: Request, res: Response) => {
+    const { media_type, id } = req.params;
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 60) : 20;
+
+    if (!["movie", "tv"].includes(media_type || "")) {
+        return res.status(400).json({ error: "Invalid media_type" });
+    }
+
+    try {
+        const results = await cachedFetch(`similar:${media_type}:${id}:${limit}`, TEN_MIN, async () => {
+            const pagesNeeded = Math.max(1, Math.ceil(limit / 20));
+            const seen = new Set<number>([Number(id)]);
+            const items: any[] = [];
+
+            try {
+                const pageResponses = await Promise.all(
+                    Array.from({ length: pagesNeeded }, (_, i) =>
+                        axios.get(`${PROXY_URL}/${media_type}/${id}/similar`, { params: { page: i + 1 } })
+                    )
+                );
+
+                for (const response of pageResponses) {
+                    for (const item of response.data?.results || []) {
+                        if (!seen.has(item.id)) {
+                            seen.add(item.id);
+                            items.push(item);
+                        }
+                    }
+                }
+            } catch {
+                // Fallback when remote proxy does not yet expose /:media_type/:id/similar
+                const catalogEndpoint = media_type === "movie" ? "films/page/1" : "shows/page/1";
+                const catalogKey = media_type === "movie" ? "movies" : "shows";
+                const [detailsRes, catalogRes] = await Promise.all([
+                    axios.get(`${PROXY_URL}/${media_type}/${id}`),
+                    axios.get(`${PROXY_URL}/${catalogEndpoint}`),
+                ]);
+
+                const genreIds = new Set<number>(
+                    (detailsRes.data?.details?.genres || []).map((g: { id: number }) => g.id)
+                );
+                const candidates = (catalogRes.data?.[catalogKey] || [])
+                    .filter((item: any) => !seen.has(item.id))
+                    .map((item: any) => {
+                        const overlap = (item.genre_ids || []).filter((gid: number) => genreIds.has(gid)).length;
+                        return { item, overlap };
+                    })
+                    .sort((a: { item: any; overlap: number }, b: { item: any; overlap: number }) => {
+                        if (b.overlap !== a.overlap) return b.overlap - a.overlap;
+                        return Number(b.item.popularity ?? 0) - Number(a.item.popularity ?? 0);
+                    });
+
+                for (const { item } of candidates) {
+                    if (items.length >= limit) break;
+                    seen.add(item.id);
+                    items.push(item);
+                }
+            }
+
+            return items.slice(0, limit).map((item: any) => ({
+                id: item.id,
+                ...(media_type === "movie" ? { title: item.title } : { name: item.name }),
+                release_date: item.release_date || item.first_air_date || null,
+                media_type,
+                poster_path: item.poster_path
+                    ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+                    : null,
+            }));
+        });
+
+        return res.json(results);
+    } catch (fallbackErr) {
+        console.error("Failed fetching similar content:", fallbackErr);
+        return res.status(500).json({ error: "Failed to fetch similar content" });
     }
 });
 
@@ -90,12 +462,12 @@ router.get("/content/:media_type/:id", async (req, res) => {
     }
 
     try {
-        const response = await axios.get(`${PROXY_URL}/${media_type}/${id}`);
-        const{details, crew} = response.data
-        res.json({
-            details,
-            crew
+        const data = await cachedFetch(`content:${media_type}:${id}`, TEN_MIN, async () => {
+            const response = await axios.get(`${PROXY_URL}/${media_type}/${id}`);
+            const { details, crew } = response.data;
+            return { details, crew };
         });
+        res.json(data);
     } catch (err: any) {
         console.error(
             "Failed fetching content:",
@@ -127,39 +499,74 @@ router.get("/content/tv/:id/season/:season", async(req: Request, res: Response) 
 
 router.get('/posters', async(req: Request, res: Response) => {
     try{
-        const {data} = await axios.get(`${PROXY_URL}/posters`)
-        res.json(data);
+        const posters = await cachedFetch("posters:w342:84", THIRTY_MIN, async () => {
+            const { data } = await axios.get<string[]>(`${PROXY_URL}/posters`);
+            return data.slice(0, 84).map((url) => url.replace("/t/p/original/", "/t/p/w342/"));
+        });
+        res.set("Cache-Control", "public, max-age=1800");
+        res.json(posters);
     }catch(err){
         console.error(err);
         res.status(500).json("Failed to fetch posters from proxy")
     }
 })
 
-router.get("/films/page/:page", async(req: Request, res: Response) => {
-    const page = req.params.page ?? "1";
-
-    try{
-        const response = await axios.get(`${PROXY_URL}/films/page/${page}`);
-        const details = response.data
-        res.json(details);
-    }catch(err: any){
-        console.error("Failed in Fetching movies")
-        res.status(500).json({error: "Failed to fetch movies"});
+async function proxyPaginatedCatalog(
+    primaryPath: string,
+    fallbackPath: string,
+    res: Response,
+    label: string
+) {
+    try {
+        const data = await cachedFetch(`catalog:${primaryPath}`, TEN_MIN, async () => {
+            try {
+                const response = await axios.get(`${PROXY_URL}/${primaryPath}`);
+                return response.data;
+            } catch {
+                const fallbackResponse = await axios.get(`${PROXY_URL}/${fallbackPath}`);
+                return fallbackResponse.data;
+            }
+        });
+        return res.json(data);
+    } catch (err: any) {
+        console.error(`Failed in fetching ${label}:`, err?.message || err);
+        return res.status(500).json({ error: `Failed to fetch ${label}` });
     }
-})
+}
 
-router.get("/shows/page/:page", async(req: Request, res: Response) => {
+router.get("/movies/page/:page", async (req: Request, res: Response) => {
     const page = req.params.page ?? "1";
+    return proxyPaginatedCatalog(`movies/page/${page}`, `films/page/${page}`, res, "movies");
+});
 
-    try{
-        const response = await axios.get(`${PROXY_URL}/shows/page/${page}`);
-        const details = response.data
-        res.json(details);
-    }catch(err: any){
-        console.error("Failed in Fetching shows")
-        res.status(500).json({error: "Failed to fetch shows"});
-    }
-})
+router.get("/films/page/:page", async (req: Request, res: Response) => {
+    const page = req.params.page ?? "1";
+    return proxyPaginatedCatalog(`movies/page/${page}`, `films/page/${page}`, res, "movies");
+});
 
+router.get("/series/page/:page", async (req: Request, res: Response) => {
+    const page = req.params.page ?? "1";
+    return proxyPaginatedCatalog(`series/page/${page}`, `shows/page/${page}`, res, "series");
+});
+
+router.get("/shows/page/:page", async (req: Request, res: Response) => {
+    const page = req.params.page ?? "1";
+    return proxyPaginatedCatalog(`series/page/${page}`, `shows/page/${page}`, res, "series");
+});
+
+
+export function warmCache() {
+    if (!PROXY_URL) return;
+    void fetchPopularMedia("movie", 20).catch(() => {});
+    void fetchPopularMedia("tv", 20).catch(() => {});
+    setTimeout(() => {
+        void fetchUpcomingMedia("movie", 10).catch(() => {});
+        void fetchUpcomingMedia("tv", 10).catch(() => {});
+    }, 2500);
+    void cachedFetch("posters:w342:84", THIRTY_MIN, async () => {
+        const { data } = await axios.get<string[]>(`${PROXY_URL}/posters`);
+        return data.slice(0, 84).map((url) => url.replace("/t/p/original/", "/t/p/w342/"));
+    }).catch(() => {});
+}
 
 export default router;

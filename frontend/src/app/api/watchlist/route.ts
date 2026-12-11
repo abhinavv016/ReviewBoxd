@@ -20,11 +20,14 @@ export async function POST(req: NextRequest) {
     
     const media = await prisma.media.upsert({
       where: { id: String(id) },
-      update: {},
+      update: {
+        mediaType: media_type,
+      },
       create: {
         id: String(id),
         title,
         posterPath: poster_path,
+        mediaType: media_type,
       },
     });
 
@@ -43,7 +46,7 @@ export async function POST(req: NextRequest) {
       await prisma.watchlist.delete({
         where: { userId_mediaId: { userId: session.user.id, mediaId: media.id } },
       });
-      return NextResponse.json({ removed: true });
+      return NextResponse.json({ inWatchlist: false, removed: true });
     }
 
     
@@ -57,7 +60,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json(watchlist);
+    return NextResponse.json({ inWatchlist: true, ...watchlist });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "Failed to update watchlist" }, { status: 500 });

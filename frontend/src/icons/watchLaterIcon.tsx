@@ -20,9 +20,9 @@ interface WatchLaterProps {
 
 export default function WatchLaterIcon({
     media,
-    color = "text-[#8ab8ec]",
+    color = "text-[#A19B8F]",
     size = "text-5xl",
-    activeColor = "text-[#40BCF4]",
+    activeColor = "text-[#D4AF37]",
 }: WatchLaterProps) {
     const { data: session } = useSession();
     const [active, setActive] = useState(false);

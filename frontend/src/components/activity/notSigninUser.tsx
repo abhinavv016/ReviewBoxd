@@ -17,10 +17,10 @@ export default function NotUser() {
 
     return (
         <div className="w-full">
-            <div className="flex flex-col items-center bg-[#0E344E] w-full rounded-md border border-white/10 shadow-md text-white text-sm">
+            <div className="flex flex-col items-center bg-[#14171F]/95 w-full rounded-md border border-[#D4AF37]/20 shadow-xl text-[#F5F2EB] text-sm">
                 <button
                     type="button"
-                    className="w-full text-center py-2.5 px-3 hover:text-[#00E054] cursor-pointer transition-colors font-medium"
+                    className="w-full text-center py-2.5 px-3 hover:text-[#D4AF37] cursor-pointer transition-colors font-medium"
                     onClick={() => setIsVisible(true)}
                 >
                     Sign in to log, rate or review
@@ -29,7 +29,7 @@ export default function NotUser() {
                 <button
                     type="button"
                     onClick={copylink}
-                    className="w-full text-center py-2 px-3 text-slate-300 hover:text-white cursor-pointer transition-colors"
+                    className="w-full text-center py-2 px-3 text-[#A19B8F] hover:text-[#F5F2EB] cursor-pointer transition-colors"
                 >
                     Share
                 </button>

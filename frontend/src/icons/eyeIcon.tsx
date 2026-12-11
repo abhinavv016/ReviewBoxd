@@ -8,7 +8,7 @@ interface EyeIconProps{
     activeColor?: string;
 }
 
-export default function EyeIcon({ color = "text-[#8ab8ec]", size = "text-5xl" , activeColor = "text-[#FF9010]"}: EyeIconProps){
+export default function EyeIcon({ color = "text-[#D4AF37]", size = "text-5xl" , activeColor = "text-[#F59E0B]"}: EyeIconProps){
     const[active, setActive] = useState(false);
     
     return <IoEyeSharp 

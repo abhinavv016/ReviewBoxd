@@ -1,13 +1,24 @@
-import axios, { AxiosResponse } from "axios";
-
+import { cache } from "react";
 
 interface FetchParams {
-    media_type: string
-    id: string
+    media_type: string;
+    id: string;
 }
 
-export default async function FetchComp({media_type, id}: FetchParams): Promise<AxiosResponse>{
-    
-    const result = await axios.get(`http://localhost:4000/content/${media_type}/${id}`);
-    return result;
+const fetchContentDetails = cache(async (media_type: string, id: string) => {
+    const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
+    const res = await fetch(`${backendUrl}/content/${media_type}/${id}`, {
+        next: { revalidate: 300 },
+    });
+
+    if (!res.ok) {
+        throw new Error(`Failed to fetch content ${media_type}/${id} (${res.status})`);
+    }
+
+    const data = await res.json();
+    return { data };
+});
+
+export default async function FetchComp({ media_type, id }: FetchParams) {
+    return fetchContentDetails(media_type, id);
 }

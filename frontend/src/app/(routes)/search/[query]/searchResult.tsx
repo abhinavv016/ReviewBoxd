@@ -16,9 +16,9 @@ export default function SearchResult({ decodedQuery, contents }: SearchResultPro
 
     if (sortedContent.length === 0) {
         return (
-            <div className="max-w-4xl mx-auto px-4 py-16 text-center text-[#99A9BB]">
+            <div className="max-w-4xl mx-auto px-4 py-16 text-center text-[#A19B8F]">
                 <p className="text-lg">No results found for &ldquo;{decodedQuery}&rdquo;.</p>
-                <p className="text-sm mt-2 text-slate-500">Try searching with a different title or keyword.</p>
+                <p className="text-sm mt-2 text-[#7B776E]">Try searching with a different title or keyword.</p>
             </div>
         );
     }
@@ -27,10 +27,10 @@ export default function SearchResult({ decodedQuery, contents }: SearchResultPro
         <div className="max-w-4xl mx-auto w-full px-4 sm:px-6 pb-16">
             {/* Header */}
             <div className="flex flex-col items-center mt-8 sm:mt-12 mb-6">
-                <h2 className="text-[#99A9BB] text-center text-xs sm:text-sm font-semibold tracking-wider uppercase">
-                    SHOWING MATCHES FOR &ldquo;<span className="text-white">{decodedQuery.toUpperCase()}</span>&rdquo;
+                <h2 className="text-[#A19B8F] text-center text-xs sm:text-sm font-semibold tracking-wider uppercase">
+                    SHOWING MATCHES FOR &ldquo;<span className="text-[#D4AF37]">{decodedQuery.toUpperCase()}</span>&rdquo;
                 </h2>
-                <div className="h-px w-full bg-[#99A9BB]/30 mt-3"></div>
+                <div className="h-px w-full bg-[#D4AF37]/20 mt-3"></div>
             </div>
 
             {/* Results */}
@@ -49,14 +49,14 @@ export default function SearchResult({ decodedQuery, contents }: SearchResultPro
                                     duration: 0.3,
                                     ease: "easeOut",
                                 }}
-                                className="flex flex-col gap-4 text-white"
+                                className="flex flex-col gap-4 text-[#F5F2EB]"
                             >
                                 <Link
                                     href={`/content/${content.media_type}/${content.id}`}
                                     className="flex gap-4 sm:gap-5 cursor-pointer group"
                                 >
                                     {/* Poster */}
-                                    <div className="w-20 sm:w-28 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 group-hover:border-[#04AB1D] overflow-hidden bg-slate-700 transition-colors">
+                                    <div className="w-20 sm:w-28 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 group-hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors">
                                         {content.poster_path ? (
                                             <img
                                                 src={content.poster_path}
@@ -64,7 +64,7 @@ export default function SearchResult({ decodedQuery, contents }: SearchResultPro
                                                 className="w-full h-full object-cover"
                                             />
                                         ) : (
-                                            <div className="w-full h-full flex items-center justify-center p-2 text-center text-[10px] text-slate-400">
+                                            <div className="w-full h-full flex items-center justify-center p-2 text-center text-[10px] text-[#A19B8F]">
                                                 {content.title}
                                             </div>
                                         )}
@@ -72,11 +72,11 @@ export default function SearchResult({ decodedQuery, contents }: SearchResultPro
 
                                     {/* Info */}
                                     <div className="flex flex-col justify-start">
-                                        <h3 className="text-base sm:text-xl font-bold group-hover:text-[#00E054] transition-colors leading-snug">
-                                            {content.title} {releaseYear ? <span className="text-slate-400 font-normal">({releaseYear})</span> : null}
+                                        <h3 className="text-base sm:text-xl font-bold group-hover:text-[#D4AF37] transition-colors leading-snug">
+                                            {content.title} {releaseYear ? <span className="text-[#A19B8F] font-normal">({releaseYear})</span> : null}
                                         </h3>
                                         {content.overview && (
-                                            <p className="mt-1.5 text-[#99A9BB] text-xs sm:text-sm line-clamp-3 sm:line-clamp-4 leading-relaxed">
+                                            <p className="mt-1.5 text-[#A19B8F] text-xs sm:text-sm line-clamp-3 sm:line-clamp-4 leading-relaxed">
                                                 {content.overview}
                                             </p>
                                         )}
@@ -84,7 +84,7 @@ export default function SearchResult({ decodedQuery, contents }: SearchResultPro
                                 </Link>
 
                                 {/* Divider */}
-                                <div className="h-px w-full bg-[#99A9BB]/20"></div>
+                                <div className="h-px w-full bg-[#D4AF37]/15"></div>
                             </motion.li>
                         );
                     })}

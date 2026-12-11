@@ -19,9 +19,9 @@ interface EyeIconProps{
 
 export default function EyeIcon({ 
     media,
-    color = "text-[#8ab8ec]", 
+    color = "text-[#A19B8F]", 
     size = "text-5xl" , 
-    activeColor = "text-[#FF9010]"}: EyeIconProps){
+    activeColor = "text-[#F59E0B]"}: EyeIconProps){
     const { data: session } = useSession();
     const clickTimeout = useRef<NodeJS.Timeout | null>(null);
     const[active, setActive] = useState(false);

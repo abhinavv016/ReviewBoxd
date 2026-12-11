@@ -8,9 +8,15 @@ export async function getRecentReviews() {
         orderBy: { createdAt: "desc" },
         distinct: ["mediaId"],
         take: 5,
-        include: {
-            media: true,
-            user: true
+        select: {
+            media: {
+                select: {
+                    id: true,
+                    title: true,
+                    posterPath: true,
+                    mediaType: true,
+                },
+            },
         },
     });
 

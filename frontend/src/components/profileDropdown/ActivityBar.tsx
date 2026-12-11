@@ -12,7 +12,7 @@ export default function Activity() {
 
     const links = [
         { label: "Profile", href: `/profile/${username}` },
-        { label: "Films", href: `/films/${username}` },
+        { label: "Movies", href: `/movie/${username}` },
         { label: "Series", href: `/series/${username}` },
         { label: "Diary", href: `/diary/${username}` },
         { label: "Reviews", href: `/reviews/${username}` },
@@ -21,9 +21,9 @@ export default function Activity() {
 
     return (
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 mt-4 sm:mt-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-800/90 border border-white/10 p-3 sm:p-4 rounded-lg shadow-md">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#14171F]/90 border border-[#D4AF37]/20 p-3 sm:p-4 rounded-lg shadow-md">
                 <Link
-                    className="flex items-center gap-2.5 text-white hover:text-[#00E054] transition-colors shrink-0"
+                    className="flex items-center gap-2.5 text-[#F5F2EB] hover:text-[#D4AF37] transition-colors shrink-0"
                     href={`/profile/${username}`}
                 >
                     <UserIcon size={22} />
@@ -37,7 +37,7 @@ export default function Activity() {
                             <Link
                                 key={link.label}
                                 className={`shrink-0 transition-colors ${
-                                    isActive ? "text-[#00E054] font-semibold" : "text-slate-300 hover:text-white"
+                                    isActive ? "text-[#D4AF37] font-semibold" : "text-[#A19B8F] hover:text-[#F5F2EB]"
                                 }`}
                                 href={link.href}
                             >

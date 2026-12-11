@@ -10,7 +10,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Not Authenticated" }, { status: 401 });
     }
 
-    const { id, title, poster_path } = await req.json();
+    const { id, title, poster_path, media_type } = await req.json();
+    const normalizedMediaType = media_type === "tv" ? "tv" : media_type === "movie" ? "movie" : undefined;
 
     if (!id || !title) {
         return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
@@ -19,11 +20,14 @@ export async function POST(req: NextRequest) {
     try {
         const media = await prisma.media.upsert({
             where: { id: String(id) },
-            update: {},
+            update: {
+                ...(normalizedMediaType ? { mediaType: normalizedMediaType } : {}),
+            },
             create: {
                 id: String(id),
                 title,
                 posterPath: poster_path,
+                mediaType: normalizedMediaType ?? "movie",
             },
         });
 
@@ -45,7 +49,7 @@ export async function POST(req: NextRequest) {
                 where: { userId_mediaId: { userId: session.user.id, mediaId: media.id } },
             });
 
-            return NextResponse.json({ removed: true });
+            return NextResponse.json({ watched: false, removed: true });
         }
         const watchedMovie = await prisma.watchedMovie.create({
             data: {
@@ -54,7 +58,7 @@ export async function POST(req: NextRequest) {
             },
         });
 
-        return NextResponse.json(watchedMovie);
+        return NextResponse.json({ watched: true, inWatchlist: false, ...watchedMovie });
     } catch (error) {
         console.error(error);
         return NextResponse.json({ error: "Failed to update WatchedMovie" }, { status: 500 });

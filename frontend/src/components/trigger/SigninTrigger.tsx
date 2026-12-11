@@ -12,7 +12,7 @@ export default function SignInTrigger() {
     return (
         <>
             <div
-                className="text-white cursor-pointer"
+                className="text-[#F5F2EB] hover:text-[#D4AF37] transition-colors cursor-pointer"
                 onClick={handleSignInClick}
             >
                 SIGN IN

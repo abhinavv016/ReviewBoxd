@@ -14,7 +14,8 @@ export default function UserDetails() {
     const menuItems: { label: string; path: string | null }[] = [
         { label: "Home", path: "/" },
         { label: "Profile", path: `/profile/${username}` },
-        { label: "Films", path: `/films/${username}` },
+        { label: "Movies", path: `/movie/${username}` },
+        { label: "Series", path: `/series/${username}` },
         { label: "Diary", path: `/diary/${username}` },
         { label: "Reviews", path: `/reviews/${username}` },
         { label: "Watchlist", path: `/watchlist/${username}` }
@@ -30,16 +31,16 @@ export default function UserDetails() {
             onMouseEnter={() => setOpen(true)}
             onMouseLeave={() => setOpen(false)}
         >
-            <button className="text-white font-semibold cursor-pointer">
+            <button className="text-[#F5F2EB] hover:text-[#D4AF37] font-semibold cursor-pointer transition-colors">
                 {username}
             </button>
             {open && (
-                <div className="absolute right-0 w-48 bg-[#2C3440] rounded-lg shadow-lg text-white z-50">
+                <div className="absolute right-0 w-48 bg-[#14171F] border border-[#D4AF37]/20 rounded-lg shadow-2xl text-[#F5F2EB] z-50 overflow-hidden">
                     <ul className="flex flex-col font-light">
                         {menuItems.map((item) => (
                             <li
                                 key={item.label}
-                                className="px-4 py-1 hover:bg-[#3A4552] cursor-pointer"
+                                className="px-4 py-1.5 hover:bg-[#1E2330] hover:text-[#D4AF37] cursor-pointer transition-colors"
                                 onClick={() => handleNavigation(item.path)}
                             >
                                 {item.label}
@@ -48,7 +49,7 @@ export default function UserDetails() {
 
                         <li
                             onClick={() => signOut({ callbackUrl: "/" })}
-                            className="px-4 py-2 hover:bg-red-600 cursor-pointer"
+                            className="px-4 py-2 border-t border-white/10 hover:bg-[#7F1D1D] cursor-pointer transition-colors"
                         >
                             Logout
                         </li>

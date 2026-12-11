@@ -18,9 +18,9 @@ interface HeartIconProps {
 }
 export default function HeartIcon({
     media,
-    color = "text-[#8ab8ec]",
+    color = "text-[#A19B8F]",
     size = "text-5xl",
-    activeColor = "text-[#00BA2F]"
+    activeColor = "text-[#E11D48]"
 }: HeartIconProps) {
     const { data: session } = useSession();
     const [active, setActive] = useState(false);

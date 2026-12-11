@@ -2,16 +2,18 @@
 
 import HeartIcon from "@/icons/activityIcon/heartIcon";
 import CrossIcons from "@/icons/crossIcon";
-import StarIcon from "@/icons/starIcon";
+import StarRating from "@/components/activity/StarRating";
 import { motion } from "framer-motion";
 import { useSession } from "next-auth/react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 interface MediaItem {
     id: string | number;
     title?: string;
     name?: string;
     poster_path: string | null;
+    media_type?: string;
     release_date?: string | null;
     first_air_date?: string | null;
 }
@@ -19,14 +21,22 @@ interface MediaItem {
 interface ReviewProps {
     onClose: () => void;
     media: MediaItem;
+    initialRating?: number | null;
+    initialContent?: string;
+    onSaved?: (result: { rating: number | null; content: string }) => void;
 }
 
-export default function Review({ onClose, media }: ReviewProps) {
+export default function Review({
+    onClose,
+    media,
+    initialRating = null,
+    initialContent = "",
+    onSaved,
+}: ReviewProps) {
     const { data: session } = useSession();
-    const [reviewText, setReviewText] = useState("");
-    const [rating, setRating] = useState<number>(0);
+    const [reviewText, setReviewText] = useState(initialContent);
+    const [rating, setRating] = useState<number | null>(initialRating);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [hoverRating, setHoverRating] = useState<number>(0);
 
     const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
         if (e.target === e.currentTarget) {
@@ -51,6 +61,9 @@ export default function Review({ onClose, media }: ReviewProps) {
                 body: JSON.stringify({
                     action: "saveReview",
                     mediaId: String(media.id),
+                    title,
+                    poster_path: media.poster_path,
+                    media_type: media.media_type,
                     content: reviewText,
                     rating
                 })
@@ -59,6 +72,7 @@ export default function Review({ onClose, media }: ReviewProps) {
             const data = await res.json();
 
             if (res.ok) {
+                onSaved?.({ rating: data.rating ?? rating, content: data.content ?? reviewText });
                 alert("Review submitted successfully!");
                 onClose();
             } else {
@@ -72,22 +86,22 @@ export default function Review({ onClose, media }: ReviewProps) {
         }
     };
 
-    return (
+    const modal = (
         <motion.div
-            className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#0A0B0F]/80 flex items-center justify-center z-[9999] p-4 backdrop-blur-sm"
             onClick={handleOverlayClick}
             key="modal"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
         >
-            <div className="relative w-full max-w-2xl bg-[#2C3440] border border-white/15 rounded-xl shadow-2xl p-5 sm:p-7 text-white max-h-[92vh] overflow-y-auto">
+            <div className="relative w-full max-w-2xl bg-[#14171F] border border-[#D4AF37]/25 rounded-xl shadow-2xl p-5 sm:p-7 text-[#F5F2EB] max-h-[92vh] overflow-y-auto">
                 {/* Header */}
                 <div className="flex justify-between items-center pb-3 border-b border-white/10">
                     <span className="text-lg sm:text-xl font-bold">I Watched...</span>
                     <button
                         type="button"
-                        className="text-slate-400 hover:text-white cursor-pointer p-1 transition-colors"
+                        className="text-[#A19B8F] hover:text-[#D4AF37] cursor-pointer p-1 transition-colors"
                         onClick={onClose}
                         aria-label="Close"
                     >
@@ -98,7 +112,7 @@ export default function Review({ onClose, media }: ReviewProps) {
                 {/* Content */}
                 <div className="flex flex-col sm:flex-row gap-5 mt-5">
                     {/* Poster */}
-                    <div className="w-24 sm:w-36 aspect-[2/3] shrink-0 rounded-lg overflow-hidden border border-white/15 shadow-lg bg-slate-700 mx-auto sm:mx-0">
+                    <div className="w-24 sm:w-36 aspect-[2/3] shrink-0 rounded-lg overflow-hidden border border-[#D4AF37]/25 shadow-lg bg-[#1B1F2A] mx-auto sm:mx-0">
                         {media.poster_path ? (
                             <img
                                 src={`https://image.tmdb.org/t/p/w500${media.poster_path}`}
@@ -106,7 +120,7 @@ export default function Review({ onClose, media }: ReviewProps) {
                                 className="w-full h-full object-cover"
                             />
                         ) : (
-                            <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-slate-400">
+                            <div className="w-full h-full flex items-center justify-center p-2 text-center text-xs text-[#A19B8F]">
                                 {title}
                             </div>
                         )}
@@ -115,13 +129,13 @@ export default function Review({ onClose, media }: ReviewProps) {
                     {/* Review Form Area */}
                     <div className="flex-1 min-w-0 flex flex-col gap-4">
                         <div>
-                            <h2 className="text-lg sm:text-xl font-bold text-white line-clamp-1">{title}</h2>
-                            {releaseYear && <p className="text-xs sm:text-sm text-slate-400">{releaseYear}</p>}
+                            <h2 className="text-lg sm:text-xl font-bold text-[#F5F2EB] line-clamp-1">{title}</h2>
+                            {releaseYear && <p className="text-xs sm:text-sm text-[#D4AF37]">{releaseYear}</p>}
                         </div>
 
                         <div>
                             <textarea
-                                className="w-full rounded-lg p-3 text-sm text-white bg-[#1E252F] border border-white/10 focus:outline-none focus:ring-2 focus:ring-[#04AB1D] resize-y min-h-[120px] placeholder-slate-400"
+                                className="w-full rounded-lg p-3 text-sm text-[#F5F2EB] bg-[#0E1118] border border-white/10 focus:outline-none focus:ring-2 focus:ring-[#D4AF37] resize-y min-h-[120px] placeholder-[#7B776E]"
                                 name="postContent"
                                 placeholder="Add a review..."
                                 rows={5}
@@ -134,35 +148,29 @@ export default function Review({ onClose, media }: ReviewProps) {
                         <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-white/10">
                             {/* Star Rating */}
                             <div className="flex flex-col gap-1">
-                                <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
-                                    Rating
+                                <span className="text-xs text-[#A19B8F] uppercase tracking-wider font-semibold">
+                                    {rating !== null ? `Rating · ${rating} ★` : "Rating"}
                                 </span>
-                                <div className="flex gap-1.5">
-                                    {[1, 2, 3, 4, 5].map((num) => {
-                                        const colorClass = (hoverRating || rating) >= num ? "text-yellow-400" : "text-slate-600";
-                                        return (
-                                            <button
-                                                type="button"
-                                                key={num}
-                                                onClick={() => setRating(num)}
-                                                onMouseEnter={() => setHoverRating(num)}
-                                                onMouseLeave={() => setHoverRating(0)}
-                                                className={`cursor-pointer transition-colors p-0.5 ${colorClass}`}
-                                            >
-                                                <StarIcon />
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                                <StarRating
+                                    rating={rating}
+                                    onChange={setRating}
+                                    sizeClass="w-6 h-6 sm:w-7 sm:h-7"
+                                />
                             </div>
 
                             {/* Like Toggle */}
                             <div className="flex flex-col items-center gap-1">
-                                <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">
+                                <span className="text-xs text-[#A19B8F] uppercase tracking-wider font-semibold">
                                     Like
                                 </span>
                                 <div className="p-1">
-                                    <HeartIcon media={media as any} />
+                                    <HeartIcon
+                                        media={{
+                                            id: String(media.id),
+                                            title,
+                                            poster_path: media.poster_path ?? undefined,
+                                        }}
+                                    />
                                 </div>
                             </div>
 
@@ -171,7 +179,7 @@ export default function Review({ onClose, media }: ReviewProps) {
                                 type="button"
                                 onClick={submitReview}
                                 disabled={isSubmitting}
-                                className="bg-[#04AB1D] hover:bg-[#008814] px-5 py-2 rounded-md text-sm font-bold text-white transition-colors cursor-pointer shadow disabled:opacity-50 ml-auto"
+                                className="bg-[#D4AF37] hover:bg-[#E5C158] px-5 py-2 rounded-md text-sm font-bold text-[#0A0B0F] transition-colors cursor-pointer shadow disabled:opacity-50 ml-auto"
                             >
                                 {isSubmitting ? "Saving..." : "Save Review"}
                             </button>
@@ -181,4 +189,7 @@ export default function Review({ onClose, media }: ReviewProps) {
             </div>
         </motion.div>
     );
+
+    if (typeof document === "undefined") return null;
+    return createPortal(modal, document.body);
 }
