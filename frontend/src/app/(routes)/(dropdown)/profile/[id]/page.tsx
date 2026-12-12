@@ -293,7 +293,7 @@ export default async function Profile({
                                         const mediaType = item.media.mediaType === "tv" ? "tv" : "movie";
                                         const posterSrc = getTmdbImageUrl(item.media.posterPath, "w342");
                                         return (
-                                            <Link key={item.id} href={`/content/${mediaType}/${item.media.id}`}>
+                                            <Link key={item.id} href={`/content/${mediaType}/${item.media.id}`} prefetch={false}>
                                                 <div className="relative w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-transform hover:scale-105">
                                                     {posterSrc ? (
                                                         <Image
@@ -341,6 +341,7 @@ export default async function Profile({
                                             <div key={item.id} className="flex gap-4 p-3 bg-[#14171F]/80 rounded-lg border border-white/10">
                                                 <Link
                                                     href={`/content/${mediaType}/${item.mediaId}`}
+                                                    prefetch={false}
                                                     className="relative w-20 sm:w-28 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer"
                                                 >
                                                     {posterSrc ? (
@@ -409,7 +410,7 @@ export default async function Profile({
                                     {moviesList.map((item) => {
                                         const posterSrc = getTmdbImageUrl(item.posterPath, "w185");
                                         return (
-                                            <Link key={item.id} href={`/content/movie/${item.mediaId}`}>
+                                            <Link key={item.id} href={`/content/movie/${item.mediaId}`} prefetch={false}>
                                                 <div className="relative w-full aspect-[2/3] rounded-md border border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer">
                                                     {posterSrc ? (
                                                         <Image
@@ -453,7 +454,7 @@ export default async function Profile({
                                     {seriesList.map((item) => {
                                         const posterSrc = getTmdbImageUrl(item.posterPath, "w185");
                                         return (
-                                            <Link key={item.id} href={`/content/tv/${item.mediaId}`}>
+                                            <Link key={item.id} href={`/content/tv/${item.mediaId}`} prefetch={false}>
                                                 <div className="relative w-full aspect-[2/3] rounded-md border border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer">
                                                     {posterSrc ? (
                                                         <Image

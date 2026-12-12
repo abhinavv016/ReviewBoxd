@@ -55,7 +55,7 @@ export default function MediaPosterGrid({
                         const label = item.title || item.name || "Untitled";
                         const posterSrc = getTmdbImageUrl(item.poster_path, "w342");
                         return (
-                            <Link key={item.id} href={`/content/${mediaType}/${item.id}`}>
+                            <Link key={item.id} href={`/content/${mediaType}/${item.id}`} prefetch={false}>
                                 <div className="relative w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-all hover:scale-105">
                                     {showRank && (
                                         <span className="absolute top-1.5 left-1.5 z-10 rounded bg-[#0A0B0F]/85 border border-[#D4AF37]/40 px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold text-[#D4AF37]">

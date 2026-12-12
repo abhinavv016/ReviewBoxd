@@ -1,5 +1,6 @@
 import HomeClient from "../homePage/HomeClient";
 import { getRecentReviews } from "@/lib/recentReviews";
+import { fetchBackendList } from "@/lib/backendClient";
 import RecentReviews from "../homePage/RecentReviews";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -14,19 +15,7 @@ interface MediaProps {
     media_type: string;
 }
 
-async function fetchMediaList<T>(url: string, noStore = false): Promise<T[]> {
-    try {
-        const res = await fetch(url, noStore ? { cache: "no-store" } : { next: { revalidate: 300 } });
-        if (!res.ok) return [];
-        const data = await res.json();
-        return Array.isArray(data) ? data : [];
-    } catch {
-        return [];
-    }
-}
-
 export default async function GuestHome() {
-    const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
     const today = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Kolkata",
         year: "numeric",
@@ -35,10 +24,10 @@ export default async function GuestHome() {
     }).format(new Date());
     const [session, moviesData, tvData, upcomingMoviesData, upcomingTvData, recentReviewsFull] = await Promise.all([
         getServerSession(authOptions),
-        fetchMediaList<MediaProps>(`${backendUrl}/movies/popular`),
-        fetchMediaList<MediaProps>(`${backendUrl}/tv/popular`),
-        fetchMediaList<UpcomingMediaItem>(`${backendUrl}/movies/upcoming`, true),
-        fetchMediaList<UpcomingMediaItem>(`${backendUrl}/tv/upcoming`, true),
+        fetchBackendList<MediaProps>("/movies/popular", { revalidate: 21600, tags: ["tmdb", "tmdb-popular"] }),
+        fetchBackendList<MediaProps>("/tv/popular", { revalidate: 21600, tags: ["tmdb", "tmdb-popular"] }),
+        fetchBackendList<UpcomingMediaItem>("/movies/upcoming", { revalidate: 3600, tags: ["tmdb", "tmdb-upcoming"] }),
+        fetchBackendList<UpcomingMediaItem>("/tv/upcoming", { revalidate: 3600, tags: ["tmdb", "tmdb-upcoming"] }),
         getRecentReviews(),
     ]);
 

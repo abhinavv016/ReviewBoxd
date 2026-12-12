@@ -49,7 +49,7 @@ const UpcomingCard = memo(function UpcomingCard({ item }: { item: UpcomingMediaI
     const posterSrc = getTmdbImageUrl(item.poster_path, "w342");
 
     return (
-        <Link href={`/content/${item.media_type}/${item.id}`} className="shrink-0 w-[135px] sm:w-[155px] group">
+        <Link href={`/content/${item.media_type}/${item.id}`} prefetch={false} className="shrink-0 w-[135px] sm:w-[155px] group">
             <div className="flex flex-col rounded-md border-2 border-white/10 group-hover:border-[#D4AF37] overflow-hidden bg-[#14171F]/95 cursor-pointer transition-all duration-200 hover:scale-[1.04]">
                 <div className="relative w-full h-[195px] sm:h-[225px] bg-[#1B1F2A] overflow-hidden">
                     {posterSrc ? (

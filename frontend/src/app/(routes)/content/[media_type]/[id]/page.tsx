@@ -7,14 +7,12 @@ import { fetchSimilarMedia } from "@/lib/fetchSimilar";
 import Tabs from "@/components/contentPage/tabsComp";
 import ReviewsSection, { ContentReviewItem } from "@/components/contentPage/ReviewsSection";
 import SimilarSection from "@/components/contentPage/SimilarSection";
-import MediaActionCard from "@/components/activity/MediaActionCard";
-import { getServerSession } from "next-auth";
-import NotUser from "@/components/activity/notSigninUser";
-import { authOptions } from "@/lib/auth";
-import { getUserMediaStatus } from "@/lib/userMediaStatus";
+import ContentActionPanel from "@/components/activity/ContentActionPanel";
 import { prisma } from "@/lib/prisma";
 import { getTmdbImageUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { notFound } from "next/navigation";
+
+export const revalidate = 3600;
 
 function formatRuntime(minutes?: number | null): string | null {
     if (!minutes || minutes <= 0) return null;
@@ -53,45 +51,41 @@ export default async function ContentPage({
 }: {
     params: Promise<{ media_type: string; id: string }>;
 }) {
-    const session = await getServerSession(authOptions);
     const { media_type, id } = await params;
 
     if (media_type !== "movie" && media_type !== "tv") {
         notFound();
     }
 
-    const [result, cast, crewDetails, details, similarItems, userStatus, rawMediaReviews] = await Promise.all([
+    const [result, cast, crewDetails, details, similarItems, rawMediaReviews] = await Promise.all([
         fetchComp({ media_type, id }),
         Cast({ params: { media_type, id } }),
         Crew({ params: { media_type, id } }),
         Details({ params: { media_type, id } }),
-        fetchSimilarMedia(media_type, id, 10),
-        getUserMediaStatus(session?.user?.id, id),
-        prisma.reviews.findMany({
-            where: {
-                mediaId: String(id),
-                content: { not: "" },
-            },
-            include: {
-                user: { select: { id: true, username: true } },
-                watchedMovie: { select: { liked: true } },
-            },
-            orderBy: { updatedAt: "desc" },
-        }),
+        fetchSimilarMedia(media_type, id, 10, 3600),
+        prisma.reviews
+            .findMany({
+                where: {
+                    mediaId: String(id),
+                    content: { not: "" },
+                },
+                include: {
+                    user: { select: { username: true } },
+                    watchedMovie: { select: { liked: true } },
+                },
+                orderBy: { updatedAt: "desc" },
+            })
+            .catch(() => []),
     ]);
 
-    const currentUserId = session?.user?.id;
-    const formattedReviews: ContentReviewItem[] = rawMediaReviews
-        .map((r) => ({
-            id: r.id,
-            content: r.content,
-            rating: r.rating,
-            updatedAt: r.updatedAt,
-            liked: Boolean(r.watchedMovie?.liked),
-            isCurrentUser: Boolean(currentUserId && r.user.id === currentUserId),
-            username: r.user.username,
-        }))
-        .sort((a, b) => Number(b.isCurrentUser) - Number(a.isCurrentUser));
+    const formattedReviews: ContentReviewItem[] = rawMediaReviews.map((r) => ({
+        id: r.id,
+        content: r.content,
+        rating: r.rating,
+        updatedAt: r.updatedAt.toISOString(),
+        liked: Boolean(r.watchedMovie?.liked),
+        username: r.user.username,
+    }));
 
     const directors = crewDetails.directors;
     const topCrew = crewDetails.topCrew;
@@ -291,11 +285,7 @@ export default async function ContentPage({
 
                         {/* Mobile Action Card: Displayed right here on screens < lg */}
                         <div className="lg:hidden mt-6 w-full max-w-sm mx-auto sm:mx-0">
-                            {!session ? (
-                                <NotUser />
-                            ) : (
-                                <MediaActionCard media={mediaPayload} initialStatus={userStatus} />
-                            )}
+                            <ContentActionPanel media={mediaPayload} />
                         </div>
 
                         {/* More Information Grid */}
@@ -369,11 +359,7 @@ export default async function ContentPage({
 
                     {/* Right: Desktop Action Card (hidden on mobile, visible on lg+) */}
                     <div className="hidden lg:block w-64 shrink-0">
-                        {!session ? (
-                            <NotUser />
-                        ) : (
-                            <MediaActionCard media={mediaPayload} initialStatus={userStatus} />
-                        )}
+                        <ContentActionPanel media={mediaPayload} />
                     </div>
 
                 </div>

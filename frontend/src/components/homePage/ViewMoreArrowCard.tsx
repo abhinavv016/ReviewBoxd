@@ -16,7 +16,7 @@ export default function ViewMoreArrowCard({
     text = "Top 50",
 }: ViewMoreArrowCardProps) {
     return (
-        <Link href={href} aria-label={label} className="shrink-0">
+        <Link href={href} prefetch={false} aria-label={label} className="shrink-0">
             <motion.div
                 whileHover={{
                     scale: 1.05,

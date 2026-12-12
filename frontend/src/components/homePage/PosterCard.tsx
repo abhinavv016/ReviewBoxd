@@ -22,7 +22,7 @@ const PosterCard = memo(function PosterCard({
     const posterSrc = getTmdbImageUrl(posterPath, "w342");
 
     return (
-        <Link href={`/content/${mediaType}/${id}`} className="shrink-0">
+        <Link href={`/content/${mediaType}/${id}`} prefetch={false} className="shrink-0">
             <div className="relative w-[130px] h-[195px] sm:w-[150px] sm:h-[230px] shrink-0 rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-all duration-200 hover:scale-105">
                 {posterSrc ? (
                     <Image

@@ -81,6 +81,7 @@ export default function UserReviewsList({ reviews }: { reviews: UserReviewEntry[
                             >
                                 <Link
                                     href={href}
+                                    prefetch={false}
                                     className="relative w-20 sm:w-24 aspect-[2/3] shrink-0 rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors"
                                 >
                                     {posterSrc ? (
@@ -107,6 +108,7 @@ export default function UserReviewsList({ reviews }: { reviews: UserReviewEntry[
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Link
                                                 href={href}
+                                                prefetch={false}
                                                 className="text-base sm:text-lg font-bold text-[#F5F2EB] hover:text-[#D4AF37] transition-colors"
                                             >
                                                 {item.media.title}

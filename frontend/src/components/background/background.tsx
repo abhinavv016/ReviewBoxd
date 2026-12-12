@@ -6,6 +6,39 @@ import { isTmdbUrl } from "@/lib/tmdbImage";
 const POSTER_CACHE_KEY = "rb_bg_posters_v2";
 const MAX_POSTERS = 84;
 let memoryPosters: string[] | null = null;
+let inflightPostersPromise: Promise<string[]> | null = null;
+
+function fetchPostersDeduplicated(): Promise<string[]> {
+    if (memoryPosters && memoryPosters.length > 0) {
+        return Promise.resolve(memoryPosters);
+    }
+    if (inflightPostersPromise) {
+        return inflightPostersPromise;
+    }
+
+    inflightPostersPromise = fetch("/api/posters")
+        .then(async (res) => {
+            if (!res.ok) return [];
+            const data: unknown = await res.json();
+            if (!Array.isArray(data)) return [];
+            const optimized = data.slice(0, MAX_POSTERS).map((u) => toThumbUrl(String(u)));
+            if (optimized.length > 0) {
+                memoryPosters = optimized;
+                try {
+                    sessionStorage.setItem(POSTER_CACHE_KEY, JSON.stringify(optimized));
+                } catch {
+                    // Ignore storage quota errors
+                }
+            }
+            return optimized;
+        })
+        .catch(() => [])
+        .finally(() => {
+            inflightPostersPromise = null;
+        });
+
+    return inflightPostersPromise;
+}
 
 function toThumbUrl(url: string): string {
     return url.replace("/t/p/original/", "/t/p/w342/");
@@ -98,26 +131,11 @@ export default function Background() {
         }
 
         let cancelled = false;
-        async function fetchPoster() {
-            try {
-                const res = await fetch("/api/posters");
-                if (!res.ok) return;
-                const data: unknown = await res.json();
-                if (cancelled || !Array.isArray(data)) return;
-                const optimized = data.slice(0, MAX_POSTERS).map((u) => toThumbUrl(String(u)));
-                if (optimized.length === 0) return;
-                memoryPosters = optimized;
+        void fetchPostersDeduplicated().then((optimized) => {
+            if (!cancelled && optimized.length > 0) {
                 setPosters(optimized);
-                try {
-                    sessionStorage.setItem(POSTER_CACHE_KEY, JSON.stringify(optimized));
-                } catch {
-                    // Ignore storage quota errors
-                }
-            } catch (err) {
-                console.error("Failed to fetch posters", err);
             }
-        }
-        void fetchPoster();
+        });
 
         return () => {
             cancelled = true;

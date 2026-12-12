@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { fetchBackendJson } from "@/lib/backendClient";
 import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
 interface CatalogItem {
@@ -18,16 +19,11 @@ interface CatalogGridPageProps {
 }
 
 async function fetchCatalogPage(endpointPrefix: string, page: number) {
-    const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
-    const res = await fetch(`${backendUrl}${endpointPrefix}/${page}`, {
-        next: { revalidate: 300 },
-    });
-
-    if (!res.ok) {
-        throw new Error(`Failed to fetch ${endpointPrefix}/${page}`);
-    }
-
-    return res.json();
+    return (await fetchBackendJson(
+        `${endpointPrefix}/${page}`,
+        3600,
+        "tmdb|tmdb-catalog"
+    )) as { movies?: CatalogItem[]; shows?: CatalogItem[] };
 }
 
 export default async function CatalogGridPage({
@@ -61,7 +57,7 @@ export default async function CatalogGridPage({
                     const posterSrc = getTmdbImageUrl(item.poster_path, "w342");
 
                     return (
-                        <Link key={item.id} href={`/content/${mediaType}/${item.id}`}>
+                        <Link key={item.id} href={`/content/${mediaType}/${item.id}`} prefetch={false}>
                             <div className="relative w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-all hover:scale-105">
                                 {posterSrc ? (
                                     <Image

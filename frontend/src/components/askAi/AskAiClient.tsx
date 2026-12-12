@@ -62,6 +62,37 @@ const EXAMPLE_PROMPTS = [
 
 const PAGE_BATCH_SIZE = 18;
 
+let cachedGenresData: { movie: TmdbGenre[]; tv: TmdbGenre[] } | null = null;
+let inflightGenresPromise: Promise<{ movie: TmdbGenre[]; tv: TmdbGenre[] }> | null = null;
+
+function fetchGenresDeduplicated(): Promise<{ movie: TmdbGenre[]; tv: TmdbGenre[] }> {
+    if (cachedGenresData) {
+        return Promise.resolve(cachedGenresData);
+    }
+    if (inflightGenresPromise) {
+        return inflightGenresPromise;
+    }
+
+    inflightGenresPromise = fetch("/api/recommendations/genres")
+        .then(async (res) => {
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || "Failed to load genres.");
+            }
+            const parsed = {
+                movie: Array.isArray(data.genres?.movie) ? (data.genres.movie as TmdbGenre[]) : [],
+                tv: Array.isArray(data.genres?.tv) ? (data.genres.tv as TmdbGenre[]) : [],
+            };
+            cachedGenresData = parsed;
+            return parsed;
+        })
+        .finally(() => {
+            inflightGenresPromise = null;
+        });
+
+    return inflightGenresPromise;
+}
+
 export default function AskAiClient({
     initialWatchlistKeys,
 }: {
@@ -156,13 +187,9 @@ export default function AskAiClient({
         setGenresLoading(true);
         setGenresError(null);
         try {
-            const res = await fetch("/api/recommendations/genres");
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || "Failed to load genres.");
-            }
-            setMovieGenres(Array.isArray(data.genres?.movie) ? data.genres.movie : []);
-            setTvGenres(Array.isArray(data.genres?.tv) ? data.genres.tv : []);
+            const genres = await fetchGenresDeduplicated();
+            setMovieGenres(genres.movie);
+            setTvGenres(genres.tv);
         } catch (err) {
             setGenresError(err instanceof Error ? err.message : "Failed to load genres.");
         } finally {
@@ -557,6 +584,7 @@ export default function AskAiClient({
                                                 <Link
                                                     key={`${seed.mediaType}:${seed.id}`}
                                                     href={`/content/${seed.mediaType}/${seed.id}`}
+                                                    prefetch={false}
                                                     className="group shrink-0 w-16 sm:w-[72px] flex flex-col gap-1"
                                                 >
                                                     <div className="relative w-full aspect-[2/3] rounded-md overflow-hidden border border-white/15 group-hover:border-[#D4AF37] bg-[#1B1F2A] transition-colors">

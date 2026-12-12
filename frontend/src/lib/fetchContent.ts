@@ -1,3 +1,6 @@
+import { cache } from "react";
+import { fetchBackendJson } from "./backendClient";
+
 export interface Content {
     id: number;
     title: string;
@@ -8,19 +11,16 @@ export interface Content {
     media_type: string;
 }
 
-export async function fetchContent(query: string): Promise<Content[]> {
-    const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
+export const fetchContent = cache(async (query: string): Promise<Content[]> => {
     try {
-        const res = await fetch(`${backendUrl}/search?q=${encodeURIComponent(query)}`, {
-            next: { revalidate: 120 },
-        });
-        if (!res.ok) {
-            throw new Error(`Search failed (${res.status})`);
-        }
-        const data = await res.json();
-        return Array.isArray(data) ? data : [];
+        const data = await fetchBackendJson(
+            `/search?q=${encodeURIComponent(query)}`,
+            600,
+            "tmdb|tmdb-search"
+        );
+        return Array.isArray(data) ? (data as Content[]) : [];
     } catch (err) {
         console.error("Error fetching search results:", err);
         throw new Error("Failed to fetch movies");
     }
-}
+});

@@ -2,6 +2,7 @@ import express, { Request, Response } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import axios from "axios";
+import { CACHE_TTL, TtlCache, buildCacheKey } from "./cache";
 
 dotenv.config({ path: ".env" });
 
@@ -13,7 +14,7 @@ app.use(express.json());
 const TMDB_BEARER_TOKEN = process.env.TMDB_BEARER_TOKEN;
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
 const IMAGE_BASE = "https://image.tmdb.org/t/p/w342";
-const PORT = process.env.PORT_SERVER || 3001;
+const PORT = process.env.PORT || process.env.PORT_SERVER || 3001;
 
 if (!TMDB_BEARER_TOKEN) {
     throw new Error("❌ TMDB_BEARER_TOKEN is missing in .env");
@@ -25,56 +26,36 @@ const tmdbClient = axios.create({
     headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
 });
 
-interface CacheEntry<T> {
-    value: T;
-    expiresAt: number;
-}
+const proxyCache = new TtlCache(600);
 
-const MAX_PROXY_CACHE = 400;
-const tmdbCache = new Map<string, CacheEntry<unknown>>();
-const inflightTmdb = new Map<string, Promise<unknown>>();
-
-const THREE_MIN = 3 * 60 * 1000;
-const FIVE_MIN = 5 * 60 * 1000;
-const TEN_MIN = 10 * 60 * 1000;
-const THIRTY_MIN = 30 * 60 * 1000;
-const SIXTY_MIN = 60 * 60 * 1000;
-
-async function cachedTmdbGet<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
-    const now = Date.now();
-    const hit = tmdbCache.get(key);
-    if (hit && hit.expiresAt > now) {
-        return hit.value as T;
-    }
-
-    const pending = inflightTmdb.get(key);
-    if (pending) {
-        return pending as Promise<T>;
-    }
-
-    const promise = loader()
-        .then((val) => {
-            if (tmdbCache.size >= MAX_PROXY_CACHE) {
-                const oldest = tmdbCache.keys().next().value;
-                if (oldest) tmdbCache.delete(oldest);
-            }
-            tmdbCache.set(key, { value: val, expiresAt: Date.now() + ttlMs });
-            return val;
-        })
-        .finally(() => {
-            inflightTmdb.delete(key);
-        });
-
-    inflightTmdb.set(key, promise);
-    return promise;
+function cachedTmdbGet<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+    return proxyCache.getOrSet(key, ttlMs, loader);
 }
 
 // ---------------- Routes ---------------- //
 
+app.get("/cache/stats", (_req: Request, res: Response) => {
+    res.json({ success: true, stats: proxyCache.getStats() });
+});
+
+app.post("/cache/invalidate", (req: Request, res: Response) => {
+    const body = (req.body || {}) as { key?: string; prefix?: string };
+    let cleared = 0;
+    if (body.key) {
+        cleared = proxyCache.invalidate(body.key) ? 1 : 0;
+    } else if (body.prefix) {
+        cleared = proxyCache.invalidateByPrefix(body.prefix);
+    } else {
+        cleared = proxyCache.clear();
+    }
+    res.json({ success: true, cleared, stats: proxyCache.getStats() });
+});
+
 app.get("/movies/popular", async (req: Request, res: Response) => {
     const page = Number(req.query.page) || 1;
     try {
-        const data = await cachedTmdbGet(`popular:movie:${page}`, FIVE_MIN, async () => {
+        const key = buildCacheKey("popular", { mediaType: "movie", page });
+        const data = await cachedTmdbGet(key, CACHE_TTL.POPULAR, async () => {
             const resData = await tmdbClient.get("/movie/popular", { params: { page } });
             return resData.data;
         });
@@ -88,7 +69,8 @@ app.get("/movies/popular", async (req: Request, res: Response) => {
 app.get("/tv/popular", async (req: Request, res: Response) => {
     const page = Number(req.query.page) || 1;
     try {
-        const data = await cachedTmdbGet(`popular:tv:${page}`, FIVE_MIN, async () => {
+        const key = buildCacheKey("popular", { mediaType: "tv", page });
+        const data = await cachedTmdbGet(key, CACHE_TTL.POPULAR, async () => {
             const resData = await tmdbClient.get("/tv/popular", { params: { page } });
             return resData.data;
         });
@@ -154,7 +136,10 @@ function pickRegionalTheatricalDate(details: any, fallbackDate: string | null): 
 app.get("/movies/upcoming", async (_req: Request, res: Response) => {
     const { today } = getTodayAndTomorrow();
     try {
-        const upcomingSorted = await cachedTmdbGet(`upcoming:movie:${today}`, TEN_MIN, async () => {
+        const upcomingSorted = await cachedTmdbGet(
+            buildCacheKey("upcoming", { mediaType: "movie", date: today }),
+            CACHE_TTL.UPCOMING,
+            async () => {
             const [page1, page2] = await Promise.all([
                 tmdbClient.get("/movie/upcoming", { params: { region: "IN", language: "en-US", page: 1 } }),
                 tmdbClient.get("/movie/upcoming", { params: { region: "IN", language: "en-US", page: 2 } }),
@@ -233,7 +218,10 @@ app.get("/movies/upcoming", async (_req: Request, res: Response) => {
 app.get("/tv/upcoming", async (_req: Request, res: Response) => {
     const { today, tomorrow } = getTodayAndTomorrow();
     try {
-        const upcomingSorted = await cachedTmdbGet(`upcoming:tv:${today}`, TEN_MIN, async () => {
+        const upcomingSorted = await cachedTmdbGet(
+            buildCacheKey("upcoming", { mediaType: "tv", date: today }),
+            CACHE_TTL.UPCOMING,
+            async () => {
             const [page1, page2] = await Promise.all([
                 tmdbClient.get("/discover/tv", {
                     params: {
@@ -321,7 +309,10 @@ app.get("/search", async (req: Request, res: Response) => {
     if (!query) return res.status(400).json({ error: "Query is required" });
 
     try {
-        const data = await cachedTmdbGet(`search:${query.toLowerCase().trim()}`, THREE_MIN, async () => {
+        const data = await cachedTmdbGet(
+            buildCacheKey("search", { query }),
+            CACHE_TTL.SEARCH,
+            async () => {
             const resData = await tmdbClient.get("/search/multi", { params: { query } });
             return resData.data;
         });
@@ -334,7 +325,7 @@ app.get("/search", async (req: Request, res: Response) => {
 
 app.get("/genres", async (_req: Request, res: Response) => {
     try {
-        const genres = await cachedTmdbGet("tmdb:genres", SIXTY_MIN, async () => {
+        const genres = await cachedTmdbGet("genres", CACHE_TTL.GENRES, async () => {
             const [movieRes, tvRes] = await Promise.all([
                 tmdbClient.get("/genre/movie/list", { params: { language: "en-US" } }),
                 tmdbClient.get("/genre/tv/list", { params: { language: "en-US" } }),
@@ -384,9 +375,9 @@ app.get("/discover/:media_type", async (req: Request, res: Response) => {
         }
     }
 
-    const cacheKey = `discover:${media_type}:${JSON.stringify(params)}`;
+    const cacheKey = buildCacheKey(`discover:${media_type}`, params);
     try {
-        const data = await cachedTmdbGet(cacheKey, TEN_MIN, async () => {
+        const data = await cachedTmdbGet(cacheKey, CACHE_TTL.DISCOVER, async () => {
             const resData = await tmdbClient.get(`/discover/${media_type}`, { params });
             return resData.data;
         });
@@ -406,7 +397,10 @@ app.get("/:media_type/:id/recommendations", async (req: Request, res: Response) 
     }
 
     try {
-        const data = await cachedTmdbGet(`rec:${media_type}:${id}:${page}`, TEN_MIN, async () => {
+        const data = await cachedTmdbGet(
+            buildCacheKey("recommendations", { mediaType: media_type, id, page }),
+            CACHE_TTL.RECOMMENDATIONS,
+            async () => {
             const resData = await tmdbClient.get(`/${media_type}/${id}/recommendations`, {
                 params: { page, language: "en-US" },
             });
@@ -428,7 +422,10 @@ app.get("/:media_type/:id/similar", async (req: Request, res: Response) => {
     }
 
     try {
-        const data = await cachedTmdbGet(`similar:${media_type}:${id}:${page}`, TEN_MIN, async () => {
+        const data = await cachedTmdbGet(
+            buildCacheKey("similar", { mediaType: media_type, id, page }),
+            CACHE_TTL.SIMILAR,
+            async () => {
             const resData = await tmdbClient.get(`/${media_type}/${id}/similar`, { params: { page } });
             return resData.data;
         });
@@ -446,7 +443,10 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
     }
 
     try {
-        const data = await cachedTmdbGet(`detail:${media_type}:${id}`, TEN_MIN, async () => {
+        const data = await cachedTmdbGet(
+            buildCacheKey("detail", { mediaType: media_type, id }),
+            CACHE_TTL.DETAILS,
+            async () => {
             const [details, crew] = await Promise.all([
                 tmdbClient.get(`/${media_type}/${id}`),
                 tmdbClient.get(`/${media_type}/${id}/credits`),
@@ -466,7 +466,10 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
 app.get("/tv/:id/season/:season", async (req: Request, res: Response) => {
     const { id, season } = req.params;
     try {
-        const data = await cachedTmdbGet(`season:${id}:${season}`, THIRTY_MIN, async () => {
+        const data = await cachedTmdbGet(
+            buildCacheKey("season", { id, season }),
+            CACHE_TTL.SEASON,
+            async () => {
             const response = await tmdbClient.get(`/tv/${id}/season/${season}`);
             return response.data;
         });
@@ -479,7 +482,7 @@ app.get("/tv/:id/season/:season", async (req: Request, res: Response) => {
 
 app.get("/posters", async (_req: Request, res: Response) => {
     try {
-        const posters = await cachedTmdbGet("posters:top100:w342", THIRTY_MIN, async () => {
+        const posters = await cachedTmdbGet("posters:top100:w342", CACHE_TTL.POSTERS, async () => {
             const pageRequests = Array.from({ length: 5 }, (_, i) =>
                 tmdbClient.get(`/movie/top_rated`, { params: { page: i + 1 } })
             );
@@ -509,7 +512,10 @@ async function handlePaginatedDiscover(
     const startTmdbPage = (page - 1) * tmdbPagesPerRequest + 1;
 
     try {
-        const payload = await cachedTmdbGet(`catalog:${endpoint}:${page}`, TEN_MIN, async () => {
+        const payload = await cachedTmdbGet(
+            buildCacheKey("catalog", { endpoint, page }),
+            CACHE_TTL.DISCOVER,
+            async () => {
             const pageRequests = Array.from({ length: tmdbPagesPerRequest }, (_, i) =>
                 tmdbClient.get(endpoint, {
                     params: {

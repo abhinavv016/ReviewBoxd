@@ -1,4 +1,5 @@
 import axios from "axios";
+import { BACKEND_CACHE_TTL, sharedBackendCache } from "../utils/cache";
 import {
     AiRankedPick,
     CandidateSummary,
@@ -39,51 +40,15 @@ interface CandidateRecord extends RawTmdbItem {
     resolvedMediaType: "movie" | "tv";
 }
 
-interface CacheEntry<T> {
-    value: T;
-    expiresAt: number;
-}
-
 const PROXY_URL = process.env.PROXY_BASE_URL;
 const LOCAL_PROXY_URL = `http://localhost:${process.env.PORT_SERVER || 3001}`;
 
-const cache = new Map<string, CacheEntry<unknown>>();
-const inflight = new Map<string, Promise<unknown>>();
-const MAX_CACHE_ENTRIES = 300;
-const TEN_MIN = 10 * 60 * 1000;
-const THIRTY_MIN = 30 * 60 * 1000;
-
-async function cachedGet<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
-    const now = Date.now();
-    const hit = cache.get(key);
-    if (hit && hit.expiresAt > now) {
-        return hit.value as T;
-    }
-
-    const pending = inflight.get(key);
-    if (pending) {
-        return pending as Promise<T>;
-    }
-
-    const promise = loader()
-        .then((val) => {
-            if (cache.size >= MAX_CACHE_ENTRIES) {
-                const oldest = cache.keys().next().value;
-                if (oldest) cache.delete(oldest);
-            }
-            cache.set(key, { value: val, expiresAt: Date.now() + ttlMs });
-            return val;
-        })
-        .finally(() => {
-            inflight.delete(key);
-        });
-
-    inflight.set(key, promise);
-    return promise;
+function cachedGet<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+    return sharedBackendCache.getOrSet(key, ttlMs, loader);
 }
 
 async function fetchFromProxy<T>(path: string, params?: Record<string, string | number | boolean>): Promise<T> {
-    const candidates = Array.from(new Set([LOCAL_PROXY_URL, PROXY_URL].filter(Boolean) as string[]));
+    const candidates = Array.from(new Set([PROXY_URL, LOCAL_PROXY_URL].filter(Boolean) as string[]));
     let lastErr: unknown = null;
 
     for (const base of candidates) {
@@ -102,7 +67,7 @@ async function fetchFromProxy<T>(path: string, params?: Record<string, string | 
 }
 
 export async function getTmdbGenres(): Promise<{ movie: TmdbGenre[]; tv: TmdbGenre[] }> {
-    return cachedGet("tmdb:genres:v1", THIRTY_MIN, async () => {
+    return cachedGet("tmdb:genres:v1", BACKEND_CACHE_TTL.GENRES, async () => {
         const data = await fetchFromProxy<{ movie?: TmdbGenre[]; tv?: TmdbGenre[] }>("/genres");
         return {
             movie: Array.isArray(data.movie) ? data.movie : [],
@@ -400,7 +365,7 @@ export async function recommendFromWatchHistory(params: {
         return runPipeline();
     }
 
-    return cachedGet(cacheKey, TEN_MIN, runPipeline);
+    return cachedGet(cacheKey, BACKEND_CACHE_TTL.RECOMMENDATIONS, runPipeline);
 }
 
 export async function recommendByGenre(params: {
@@ -573,7 +538,7 @@ export async function recommendByGenre(params: {
         return runPipeline();
     }
 
-    return cachedGet(cacheKey, TEN_MIN, runPipeline);
+    return cachedGet(cacheKey, BACKEND_CACHE_TTL.RECOMMENDATIONS, runPipeline);
 }
 
 function matchGenreIdsByName(names: string[], genreList: TmdbGenre[]): number[] {
@@ -775,5 +740,5 @@ export async function recommendFromAskPrompt(params: {
         return runPipeline();
     }
 
-    return cachedGet(cacheKey, TEN_MIN, runPipeline);
+    return cachedGet(cacheKey, BACKEND_CACHE_TTL.RECOMMENDATIONS, runPipeline);
 }

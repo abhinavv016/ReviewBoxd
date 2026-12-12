@@ -73,6 +73,7 @@ const RecommendationCard = memo(function RecommendationCard({
             {/* Poster Link */}
             <Link
                 href={`/content/${item.mediaType}/${item.id}`}
+                prefetch={false}
                 className="relative block w-full aspect-[2/3] bg-[#1B1F2A] overflow-hidden"
             >
                 {posterSrc ? (
@@ -119,6 +120,7 @@ const RecommendationCard = memo(function RecommendationCard({
                     <div className="flex items-start justify-between gap-1.5">
                         <Link
                             href={`/content/${item.mediaType}/${item.id}`}
+                            prefetch={false}
                             className="font-semibold text-xs sm:text-[13px] text-[#F5F2EB] hover:text-[#D4AF37] transition-colors line-clamp-2 leading-snug"
                         >
                             {item.title}
@@ -134,6 +136,7 @@ const RecommendationCard = memo(function RecommendationCard({
                 <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-1.5">
                     <Link
                         href={`/content/${item.mediaType}/${item.id}`}
+                        prefetch={false}
                         className="text-[10px] font-semibold uppercase tracking-wider text-[#D4AF37] hover:underline"
                     >
                         Details →

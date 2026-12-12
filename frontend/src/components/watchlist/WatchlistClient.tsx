@@ -83,7 +83,7 @@ export default function WatchlistClient({
                                 {paginatedList.map((media, index) => {
                                     const posterSrc = getTmdbImageUrl(media.posterPath, "w342");
                                     return (
-                                        <Link key={media.id} href={`/content/${activeTab}/${media.id}`}>
+                                        <Link key={media.id} href={`/content/${activeTab}/${media.id}`} prefetch={false}>
                                             <div className="relative w-full aspect-[2/3] rounded-md border-2 border-white/10 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] cursor-pointer transition-transform hover:scale-105">
                                                 {posterSrc ? (
                                                     <Image

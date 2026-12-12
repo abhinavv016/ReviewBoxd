@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import axios from "axios";
 import dotenv from "dotenv";
+import { BACKEND_CACHE_TTL, buildCacheKey, sharedBackendCache } from "../utils/cache";
 dotenv.config();
 
 const router = Router();
@@ -8,50 +9,51 @@ const proxyHttp = axios.create({ timeout: 12000 });
 
 const PROXY_URL = process.env.PROXY_BASE_URL;
 
-interface CacheEntry<T> {
-    value: T;
-    expiresAt: number;
+function cachedFetch<T>(key: string, ttlMs: number, fetcher: () => Promise<T>): Promise<T> {
+    return sharedBackendCache.getOrSet(key, ttlMs, fetcher);
 }
 
-const MAX_CACHE_ENTRIES = 500;
-const responseCache = new Map<string, CacheEntry<unknown>>();
-const inflightRequests = new Map<string, Promise<unknown>>();
+router.get("/api/cache/stats", (_req: Request, res: Response) => {
+    res.json({ success: true, stats: sharedBackendCache.getStats() });
+});
 
-async function cachedFetch<T>(key: string, ttlMs: number, fetcher: () => Promise<T>): Promise<T> {
-    const now = Date.now();
-    const cached = responseCache.get(key);
-    if (cached && cached.expiresAt > now) {
-        return cached.value as T;
+router.post("/api/cache/invalidate", async (req: Request, res: Response) => {
+    const body = (req.body || {}) as { key?: string; prefix?: string; includeProxy?: boolean };
+    let cleared = 0;
+    if (body.key) {
+        cleared = sharedBackendCache.invalidate(body.key) ? 1 : 0;
+    } else if (body.prefix) {
+        cleared = sharedBackendCache.invalidateByPrefix(body.prefix);
+    } else {
+        cleared = sharedBackendCache.clear();
     }
 
-    const existing = inflightRequests.get(key);
-    if (existing) {
-        return existing as Promise<T>;
+    let proxyCleared: number | null = null;
+    if (body.includeProxy && PROXY_URL) {
+        try {
+            const proxyRes = await proxyHttp.post(`${PROXY_URL}/cache/invalidate`, {
+                key: body.key,
+                prefix: body.prefix,
+            });
+            proxyCleared = Number(proxyRes.data?.cleared ?? 0);
+        } catch {
+            proxyCleared = null;
+        }
     }
 
-    const promise = fetcher()
-        .then((value) => {
-            if (responseCache.size >= MAX_CACHE_ENTRIES) {
-                const oldestKey = responseCache.keys().next().value;
-                if (oldestKey) responseCache.delete(oldestKey);
-            }
-            responseCache.set(key, { value, expiresAt: Date.now() + ttlMs });
-            return value;
-        })
-        .finally(() => {
-            inflightRequests.delete(key);
-        });
-
-    inflightRequests.set(key, promise);
-    return promise;
-}
-
-const FIVE_MIN = 5 * 60 * 1000;
-const TEN_MIN = 10 * 60 * 1000;
-const THIRTY_MIN = 30 * 60 * 1000;
+    res.json({
+        success: true,
+        cleared,
+        proxyCleared,
+        stats: sharedBackendCache.getStats(),
+    });
+});
 
 async function fetchPopularMedia(mediaType: "movie" | "tv", limit: number) {
-    return cachedFetch(`popular:${mediaType}:${limit}`, FIVE_MIN, async () => {
+    return cachedFetch(
+        buildCacheKey("popular", { mediaType, limit }),
+        BACKEND_CACHE_TTL.POPULAR,
+        async () => {
         const tmdbPageSize = 20;
         const pagesNeeded = Math.max(1, Math.ceil(limit / tmdbPageSize));
         const popularEndpoint = mediaType === "movie" ? "movies/popular" : "tv/popular";
@@ -145,9 +147,12 @@ function getLocalToday(): string {
 
 async function fetchUpcomingMedia(mediaType: "movie" | "tv", limit = 10) {
     const today = getLocalToday();
-    return cachedFetch(`upcoming:v4:${today}:${mediaType}:${limit}`, TEN_MIN, async () => {
+    return cachedFetch(
+        buildCacheKey("upcoming", { date: today, mediaType, limit }),
+        BACKEND_CACHE_TTL.UPCOMING,
+        async () => {
         const proxyEndpoint = mediaType === "movie" ? "movies/upcoming" : "tv/upcoming";
-        const proxyCandidates = Array.from(new Set([LOCAL_PROXY_URL, PROXY_URL].filter(Boolean) as string[]));
+        const proxyCandidates = Array.from(new Set([PROXY_URL, LOCAL_PROXY_URL].filter(Boolean) as string[]));
 
         for (const base of proxyCandidates) {
             try {
@@ -300,7 +305,7 @@ router.get("/movies/upcoming", async (req: Request, res: Response) => {
 
     try {
         const results = await fetchUpcomingMedia("movie", limit);
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+        res.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=7200");
         res.json(results);
     } catch (err) {
         console.error("Failed to fetch upcoming movies:", err);
@@ -314,7 +319,7 @@ router.get("/tv/upcoming", async (req: Request, res: Response) => {
 
     try {
         const results = await fetchUpcomingMedia("tv", limit);
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+        res.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=7200");
         res.json(results);
     } catch (err) {
         console.error("Failed to fetch upcoming TV series:", err);
@@ -328,7 +333,7 @@ router.get("/movies/popular", async (req: Request, res: Response) => {
 
     try {
         const results = await fetchPopularMedia("movie", limit);
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+        res.set("Cache-Control", "public, max-age=21600, stale-while-revalidate=43200");
         res.json(results);
     } catch (err) {
         console.log(err);
@@ -344,7 +349,7 @@ router.get("/tv/popular", async (req: Request, res: Response) => {
 
     try {
         const results = await fetchPopularMedia("tv", limit);
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+        res.set("Cache-Control", "public, max-age=21600, stale-while-revalidate=43200");
         res.json(results);
     } catch (err) {
         console.log(err);
@@ -361,25 +366,30 @@ router.get("/search", async (req: Request, res: Response) => {
         return res.status(400).json({ error: "Query is required!!" });
     }
     try {
-        const results = await cachedFetch(`search:${query.toLowerCase()}`, FIVE_MIN, async () => {
-            const response = await axios.get(`${PROXY_URL}/search`, {
-                params: { query },
-            });
-            const { content } = response.data;
+        const results = await cachedFetch(
+            buildCacheKey("search", { query }),
+            BACKEND_CACHE_TTL.SEARCH,
+            async () => {
+                const response = await proxyHttp.get(`${PROXY_URL}/search`, {
+                    params: { query },
+                });
+                const { content } = response.data;
 
-            return content.map((item: any) => ({
-                id: item.id,
-                title: item.title || item.name,
-                release_date: item.release_date || item.first_air_date,
-                overview: item.overview,
-                popularity: item.popularity,
-                media_type: item.media_type,
-                poster_path: item.poster_path
-                    ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-                    : null,
-            }));
-        });
+                return content.map((item: any) => ({
+                    id: item.id,
+                    title: item.title || item.name,
+                    release_date: item.release_date || item.first_air_date,
+                    overview: item.overview,
+                    popularity: item.popularity,
+                    media_type: item.media_type,
+                    poster_path: item.poster_path
+                        ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+                        : null,
+                }));
+            }
+        );
 
+        res.set("Cache-Control", "public, max-age=600, stale-while-revalidate=1200");
         res.json(results);
     } catch (err) {
         console.error(err);
@@ -399,7 +409,10 @@ router.get("/content/:media_type/:id/similar", async (req: Request, res: Respons
     }
 
     try {
-        const results = await cachedFetch(`similar:${media_type}:${id}:${limit}`, TEN_MIN, async () => {
+        const results = await cachedFetch(
+            buildCacheKey("similar", { mediaType: media_type, id, limit }),
+            BACKEND_CACHE_TTL.SIMILAR,
+            async () => {
             const pagesNeeded = Math.max(1, Math.ceil(limit / 20));
             const seen = new Set<number>([Number(id)]);
             const items: any[] = [];
@@ -460,7 +473,7 @@ router.get("/content/:media_type/:id/similar", async (req: Request, res: Respons
             }));
         });
 
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+        res.set("Cache-Control", "public, max-age=43200, stale-while-revalidate=86400");
         return res.json(results);
     } catch (fallbackErr) {
         console.error("Failed fetching similar content:", fallbackErr);
@@ -476,12 +489,16 @@ router.get("/content/:media_type/:id", async (req, res) => {
     }
 
     try {
-        const data = await cachedFetch(`content:${media_type}:${id}`, TEN_MIN, async () => {
-            const response = await proxyHttp.get(`${PROXY_URL}/${media_type}/${id}`);
-            const { details, crew } = response.data;
-            return { details, crew };
-        });
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+        const data = await cachedFetch(
+            buildCacheKey("content", { mediaType: media_type, id }),
+            BACKEND_CACHE_TTL.DETAILS,
+            async () => {
+                const response = await proxyHttp.get(`${PROXY_URL}/${media_type}/${id}`);
+                const { details, crew } = response.data;
+                return { details, crew };
+            }
+        );
+        res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=172800");
         res.json(data);
     } catch (err: any) {
         console.error(
@@ -497,11 +514,15 @@ router.get("/content/tv/:id/season/:season", async(req: Request, res: Response) 
     const{ id, season } = req.params;
 
     try {
-        const Seasons = await cachedFetch(`season:${id}:${season}`, THIRTY_MIN, async () => {
-            const response = await proxyHttp.get(`${PROXY_URL}/tv/${id}/season/${season}`);
-            return response.data;
-        });
-        res.set("Cache-Control", "public, max-age=600, stale-while-revalidate=1200");
+        const Seasons = await cachedFetch(
+            buildCacheKey("season", { id, season }),
+            BACKEND_CACHE_TTL.SEASON,
+            async () => {
+                const response = await proxyHttp.get(`${PROXY_URL}/tv/${id}/season/${season}`);
+                return response.data;
+            }
+        );
+        res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=172800");
         res.json({
             Seasons
         });
@@ -517,11 +538,11 @@ router.get("/content/tv/:id/season/:season", async(req: Request, res: Response) 
 
 router.get('/posters', async(req: Request, res: Response) => {
     try{
-        const posters = await cachedFetch("posters:w342:84", THIRTY_MIN, async () => {
+        const posters = await cachedFetch("posters:w342:84", BACKEND_CACHE_TTL.POSTERS, async () => {
             const { data } = await proxyHttp.get<string[]>(`${PROXY_URL}/posters`);
             return data.slice(0, 84).map((url) => url.replace("/t/p/original/", "/t/p/w342/"));
         });
-        res.set("Cache-Control", "public, max-age=1800");
+        res.set("Cache-Control", "public, max-age=21600, stale-while-revalidate=43200");
         res.json(posters);
     }catch(err){
         console.error(err);
@@ -536,7 +557,7 @@ async function proxyPaginatedCatalog(
     label: string
 ) {
     try {
-        const data = await cachedFetch(`catalog:${primaryPath}`, TEN_MIN, async () => {
+        const data = await cachedFetch(`catalog:${primaryPath}`, BACKEND_CACHE_TTL.CATALOG, async () => {
             try {
                 const response = await proxyHttp.get(`${PROXY_URL}/${primaryPath}`);
                 return response.data;
@@ -545,7 +566,7 @@ async function proxyPaginatedCatalog(
                 return fallbackResponse.data;
             }
         });
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+        res.set("Cache-Control", "public, max-age=3600, stale-while-revalidate=7200");
         return res.json(data);
     } catch (err: any) {
         console.error(`Failed in fetching ${label}:`, err?.message || err);
@@ -582,8 +603,8 @@ export function warmCache() {
         void fetchUpcomingMedia("movie", 10).catch(() => {});
         void fetchUpcomingMedia("tv", 10).catch(() => {});
     }, 2500);
-    void cachedFetch("posters:w342:84", THIRTY_MIN, async () => {
-        const { data } = await axios.get<string[]>(`${PROXY_URL}/posters`);
+    void cachedFetch("posters:w342:84", BACKEND_CACHE_TTL.POSTERS, async () => {
+        const { data } = await proxyHttp.get<string[]>(`${PROXY_URL}/posters`);
         return data.slice(0, 84).map((url) => url.replace("/t/p/original/", "/t/p/w342/"));
     }).catch(() => {});
 }

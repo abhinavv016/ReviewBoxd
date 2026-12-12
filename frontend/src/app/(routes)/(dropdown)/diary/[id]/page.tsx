@@ -158,6 +158,7 @@ export default async function Diary({
                                             {/* Poster */}
                                             <Link
                                                 href={href}
+                                                prefetch={false}
                                                 className="relative w-11 sm:w-13 aspect-[2/3] shrink-0 rounded border border-white/15 hover:border-[#D4AF37] overflow-hidden bg-[#1B1F2A] transition-colors"
                                             >
                                                 {posterSrc ? (
@@ -184,6 +185,7 @@ export default async function Diary({
                                                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                                                     <Link
                                                         href={href}
+                                                        prefetch={false}
                                                         className="text-sm sm:text-base font-bold text-[#F5F2EB] hover:text-[#D4AF37] transition-colors truncate"
                                                     >
                                                         {item.title}

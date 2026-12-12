@@ -55,6 +55,7 @@ export default function SearchResult({ decodedQuery, contents }: SearchResultPro
                             >
                                 <Link
                                     href={`/content/${content.media_type}/${content.id}`}
+                                    prefetch={false}
                                     className="flex gap-4 sm:gap-5 cursor-pointer group"
                                 >
                                     {/* Poster */}

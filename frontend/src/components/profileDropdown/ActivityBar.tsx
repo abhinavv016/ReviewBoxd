@@ -39,6 +39,7 @@ export default function Activity({ variant = "compact", profileUsername }: Activ
                     <Link
                         className="flex items-center gap-2.5 text-[#F5F2EB] hover:text-[#D4AF37] transition-colors shrink-0 pt-2.5 sm:py-2.5"
                         href={`/profile/${username}`}
+                        prefetch={false}
                     >
                         <UserIcon size={20} />
                         <span className="font-bold text-sm">{username}</span>
@@ -61,6 +62,7 @@ export default function Activity({ variant = "compact", profileUsername }: Activ
                                         : "text-[#A19B8F] hover:text-[#F5F2EB] border-transparent"
                                 }`}
                                 href={link.href}
+                                prefetch={false}
                             >
                                 {link.label}
                             </Link>

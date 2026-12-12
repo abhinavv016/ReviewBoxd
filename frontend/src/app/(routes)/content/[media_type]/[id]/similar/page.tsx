@@ -3,6 +3,8 @@ import fetchComp from "@/lib/fetchDetails";
 import { fetchSimilarMedia } from "@/lib/fetchSimilar";
 import { notFound } from "next/navigation";
 
+export const revalidate = 43200;
+
 export default async function SimilarContentPage({
     params,
 }: {
@@ -16,7 +18,7 @@ export default async function SimilarContentPage({
 
     const [detailsRes, similarItems] = await Promise.all([
         fetchComp({ media_type, id }),
-        fetchSimilarMedia(media_type, id, 40),
+        fetchSimilarMedia(media_type, id, 40, 43200),
     ]);
 
     const content = detailsRes.data?.details || {};

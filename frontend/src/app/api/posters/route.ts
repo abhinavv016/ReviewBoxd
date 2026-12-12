@@ -4,7 +4,8 @@ export async function GET() {
     const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
     try {
         const res = await fetch(`${backendUrl}/posters`, {
-            next: { revalidate: 1800 },
+            next: { revalidate: 21600, tags: ["tmdb", "tmdb-posters"] },
+            signal: AbortSignal.timeout(8000),
         });
         if (!res.ok) {
             return NextResponse.json([], { status: 200 });
@@ -12,7 +13,7 @@ export async function GET() {
         const posters = await res.json();
         return NextResponse.json(Array.isArray(posters) ? posters : [], {
             headers: {
-                "Cache-Control": "public, max-age=1800, stale-while-revalidate=3600",
+                "Cache-Control": "public, max-age=21600, stale-while-revalidate=43200",
             },
         });
     } catch {

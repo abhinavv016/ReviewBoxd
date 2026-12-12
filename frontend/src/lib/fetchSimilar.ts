@@ -1,3 +1,6 @@
+import { cache } from "react";
+import { fetchBackendList } from "./backendClient";
+
 export interface SimilarMediaItem {
     id: number;
     title?: string;
@@ -7,28 +10,19 @@ export interface SimilarMediaItem {
     poster_path: string | null;
 }
 
-export async function fetchSimilarMedia(
-    mediaType: string,
-    id: string,
-    limit = 20
-): Promise<SimilarMediaItem[]> {
-    const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
-    try {
-        const res = await fetch(
-            `${backendUrl}/content/${mediaType}/${id}/similar?limit=${limit}`,
-            { next: { revalidate: 300 } }
+export const fetchSimilarMedia = cache(
+    async (
+        mediaType: string,
+        id: string,
+        limit = 20,
+        revalidateSeconds = 43200
+    ): Promise<SimilarMediaItem[]> => {
+        return fetchBackendList<SimilarMediaItem>(
+            `/content/${mediaType}/${id}/similar?limit=${limit}`,
+            {
+                revalidate: revalidateSeconds,
+                tags: ["tmdb", "tmdb-similar", `tmdb-similar-${mediaType}-${id}`],
+            }
         );
-        if (!res.ok) {
-            console.warn(`Failed to fetch similar media (${res.status})`);
-            return [];
-        }
-        const data = await res.json();
-        return Array.isArray(data) ? data : [];
-    } catch (err) {
-        console.warn(
-            "Failed to fetch similar media:",
-            err instanceof Error ? err.message : String(err)
-        );
-        return [];
     }
-}
+);

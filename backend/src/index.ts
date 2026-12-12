@@ -28,7 +28,7 @@ console.log("Using PROXY_URL:", PROXY_URL);
 app.use("/api/recommendations", recommendationsRouter);
 app.use("/", moviesRouter);
 
-const PORT = process.env.PORT_BACKEND || 4000;
+const PORT = process.env.PORT || process.env.PORT_BACKEND || 4000;
 app.listen(PORT, () => {
   console.log(`✅ Server running at http://localhost:${PORT}`);
   warmCache();
