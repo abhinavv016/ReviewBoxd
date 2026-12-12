@@ -4,13 +4,23 @@ export interface CacheEntry<T> {
     createdAt: number;
 }
 
+export interface NamespaceStats {
+    hits: number;
+    misses: number;
+}
+
 export interface CacheStats {
     size: number;
     maxEntries: number;
     hits: number;
     misses: number;
+    hitRate: string;
     inflightCoalesced: number;
+    expirations: number;
+    evictions: number;
     invalidations: number;
+    uptimeSeconds: number;
+    byNamespace: Record<string, NamespaceStats>;
 }
 
 export const BACKEND_CACHE_TTL = {
@@ -48,14 +58,26 @@ export class TtlCache {
     private readonly store = new Map<string, CacheEntry<unknown>>();
     private readonly inflight = new Map<string, Promise<unknown>>();
     private readonly maxEntries: number;
+    private readonly startedAt = Date.now();
+    private readonly namespaceCounters = new Map<string, NamespaceStats>();
 
     private hits = 0;
     private misses = 0;
     private inflightCoalesced = 0;
+    private expirations = 0;
+    private evictions = 0;
     private invalidations = 0;
 
-    constructor(maxEntries = 600) {
+    constructor(maxEntries = 3000) {
         this.maxEntries = maxEntries;
+    }
+
+    private recordNamespace(key: string, type: "hit" | "miss") {
+        const ns = key.split(":")[0] || "other";
+        const entry = this.namespaceCounters.get(ns) || { hits: 0, misses: 0 };
+        if (type === "hit") entry.hits += 1;
+        else entry.misses += 1;
+        this.namespaceCounters.set(ns, entry);
     }
 
     async getOrSet<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
@@ -63,6 +85,7 @@ export class TtlCache {
         const hit = this.store.get(key);
         if (hit && hit.expiresAt > now) {
             this.hits += 1;
+            this.recordNamespace(key, "hit");
             this.store.delete(key);
             this.store.set(key, hit);
             return hit.value as T;
@@ -70,6 +93,7 @@ export class TtlCache {
 
         if (hit && hit.expiresAt <= now) {
             this.store.delete(key);
+            this.expirations += 1;
         }
 
         const pending = this.inflight.get(key);
@@ -79,12 +103,16 @@ export class TtlCache {
         }
 
         this.misses += 1;
+        this.recordNamespace(key, "miss");
 
         const promise = loader()
             .then((value) => {
                 if (this.store.size >= this.maxEntries) {
                     const oldestKey = this.store.keys().next().value;
-                    if (oldestKey) this.store.delete(oldestKey);
+                    if (oldestKey) {
+                        this.store.delete(oldestKey);
+                        this.evictions += 1;
+                    }
                 }
                 const ts = Date.now();
                 this.store.set(key, {
@@ -128,15 +156,27 @@ export class TtlCache {
     }
 
     getStats(): CacheStats {
+        const total = this.hits + this.misses;
+        const hitRate = total > 0 ? `${((this.hits / total) * 100).toFixed(1)}%` : "0.0%";
+        const byNamespace: Record<string, NamespaceStats> = {};
+        for (const [ns, counts] of this.namespaceCounters.entries()) {
+            byNamespace[ns] = { ...counts };
+        }
+
         return {
             size: this.store.size,
             maxEntries: this.maxEntries,
             hits: this.hits,
             misses: this.misses,
+            hitRate,
             inflightCoalesced: this.inflightCoalesced,
+            expirations: this.expirations,
+            evictions: this.evictions,
             invalidations: this.invalidations,
+            uptimeSeconds: Math.floor((Date.now() - this.startedAt) / 1000),
+            byNamespace,
         };
     }
 }
 
-export const sharedBackendCache = new TtlCache(800);
+export const sharedBackendCache = new TtlCache(3000);

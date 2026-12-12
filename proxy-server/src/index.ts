@@ -26,7 +26,7 @@ const tmdbClient = axios.create({
     headers: { Authorization: `Bearer ${TMDB_BEARER_TOKEN}` },
 });
 
-const proxyCache = new TtlCache(600);
+const proxyCache = new TtlCache(6000);
 
 function cachedTmdbGet<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
     return proxyCache.getOrSet(key, ttlMs, loader);
@@ -451,9 +451,32 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
                 tmdbClient.get(`/${media_type}/${id}`),
                 tmdbClient.get(`/${media_type}/${id}/credits`),
             ]);
+            const rawCast = Array.isArray(crew.data?.cast) ? crew.data.cast : [];
+            const rawCrew = Array.isArray(crew.data?.crew) ? crew.data.crew : [];
+            const directors = rawCrew.filter((p: { job?: string }) => p.job === "Director");
+            const topCrew = rawCrew.slice(0, 50);
+            const mergedCrew = Array.from(
+                new Map([...directors, ...topCrew].map((p: { id?: number; name?: string; job?: string }) => [`${p.id ?? p.name}:${p.job ?? ""}`, p])).values()
+            );
+
             return {
                 details: details.data,
-                crew: crew.data,
+                crew: {
+                    id: crew.data?.id,
+                    cast: rawCast.slice(0, 50).map((c: { id?: number; name?: string; character?: string; popularity?: number }) => ({
+                        id: c.id,
+                        name: c.name,
+                        character: c.character,
+                        popularity: c.popularity,
+                    })),
+                    crew: mergedCrew.map((c: { id?: number; name?: string; job?: string; department?: string; popularity?: number }) => ({
+                        id: c.id,
+                        name: c.name,
+                        job: c.job,
+                        department: c.department,
+                        popularity: c.popularity,
+                    })),
+                },
             };
         });
         res.json(data);

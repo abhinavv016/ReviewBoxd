@@ -50,12 +50,13 @@ router.post("/api/cache/invalidate", async (req: Request, res: Response) => {
 });
 
 async function fetchPopularMedia(mediaType: "movie" | "tv", limit: number) {
-    return cachedFetch(
-        buildCacheKey("popular", { mediaType, limit }),
+    const cacheLimit = limit <= 50 ? 50 : 100;
+    const allItems = await cachedFetch(
+        buildCacheKey("popular", { mediaType, limit: cacheLimit }),
         BACKEND_CACHE_TTL.POPULAR,
         async () => {
         const tmdbPageSize = 20;
-        const pagesNeeded = Math.max(1, Math.ceil(limit / tmdbPageSize));
+        const pagesNeeded = Math.max(1, Math.ceil(cacheLimit / tmdbPageSize));
         const popularEndpoint = mediaType === "movie" ? "movies/popular" : "tv/popular";
         const fallbackEndpoint = mediaType === "movie" ? "films/page/1" : "shows/page/1";
         const fallbackKey = mediaType === "movie" ? "movies" : "shows";
@@ -79,15 +80,15 @@ async function fetchPopularMedia(mediaType: "movie" | "tv", limit: number) {
         }
 
         // Fallback when remote proxy ignores ?page= and returns only the first 20 items
-        if (items.length < limit) {
+        if (items.length < cacheLimit) {
             try {
-                const fallbackRes = await axios.get(`${PROXY_URL}/${fallbackEndpoint}`);
+                const fallbackRes = await proxyHttp.get(`${PROXY_URL}/${fallbackEndpoint}`);
                 const extraItems = (fallbackRes.data?.[fallbackKey] || [])
                     .filter((item: any) => !seen.has(item.id))
                     .sort((a: any, b: any) => Number(b.popularity ?? 0) - Number(a.popularity ?? 0));
 
                 for (const item of extraItems) {
-                    if (items.length >= limit) break;
+                    if (items.length >= cacheLimit) break;
                     seen.add(item.id);
                     items.push(item);
                 }
@@ -96,7 +97,7 @@ async function fetchPopularMedia(mediaType: "movie" | "tv", limit: number) {
             }
         }
 
-        return items.slice(0, limit).map((item: any) => ({
+        return items.slice(0, cacheLimit).map((item: any) => ({
             id: item.id,
             ...(mediaType === "movie" ? { title: item.title } : { name: item.name }),
             release_date: item.release_date || item.first_air_date,
@@ -106,6 +107,7 @@ async function fetchPopularMedia(mediaType: "movie" | "tv", limit: number) {
                 : null,
         }));
     });
+    return allItems.slice(0, limit);
 }
 
 function formatPlatformPlace(name?: string | null): string | null {
@@ -409,18 +411,19 @@ router.get("/content/:media_type/:id/similar", async (req: Request, res: Respons
     }
 
     try {
-        const results = await cachedFetch(
-            buildCacheKey("similar", { mediaType: media_type, id, limit }),
+        const cacheLimit = limit <= 40 ? 40 : 60;
+        const allSimilar = await cachedFetch(
+            buildCacheKey("similar", { mediaType: media_type, id, bucket: cacheLimit }),
             BACKEND_CACHE_TTL.SIMILAR,
             async () => {
-            const pagesNeeded = Math.max(1, Math.ceil(limit / 20));
+            const pagesNeeded = Math.max(1, Math.ceil(cacheLimit / 20));
             const seen = new Set<number>([Number(id)]);
             const items: any[] = [];
 
             try {
                 const pageResponses = await Promise.all(
                     Array.from({ length: pagesNeeded }, (_, i) =>
-                        axios.get(`${PROXY_URL}/${media_type}/${id}/similar`, { params: { page: i + 1 } })
+                        proxyHttp.get(`${PROXY_URL}/${media_type}/${id}/similar`, { params: { page: i + 1 } })
                     )
                 );
 
@@ -437,8 +440,8 @@ router.get("/content/:media_type/:id/similar", async (req: Request, res: Respons
                 const catalogEndpoint = media_type === "movie" ? "films/page/1" : "shows/page/1";
                 const catalogKey = media_type === "movie" ? "movies" : "shows";
                 const [detailsRes, catalogRes] = await Promise.all([
-                    axios.get(`${PROXY_URL}/${media_type}/${id}`),
-                    axios.get(`${PROXY_URL}/${catalogEndpoint}`),
+                    proxyHttp.get(`${PROXY_URL}/${media_type}/${id}`),
+                    proxyHttp.get(`${PROXY_URL}/${catalogEndpoint}`),
                 ]);
 
                 const genreIds = new Set<number>(
@@ -456,13 +459,13 @@ router.get("/content/:media_type/:id/similar", async (req: Request, res: Respons
                     });
 
                 for (const { item } of candidates) {
-                    if (items.length >= limit) break;
+                    if (items.length >= cacheLimit) break;
                     seen.add(item.id);
                     items.push(item);
                 }
             }
 
-            return items.slice(0, limit).map((item: any) => ({
+            return items.slice(0, cacheLimit).map((item: any) => ({
                 id: item.id,
                 ...(media_type === "movie" ? { title: item.title } : { name: item.name }),
                 release_date: item.release_date || item.first_air_date || null,
@@ -474,7 +477,7 @@ router.get("/content/:media_type/:id/similar", async (req: Request, res: Respons
         });
 
         res.set("Cache-Control", "public, max-age=43200, stale-while-revalidate=86400");
-        return res.json(results);
+        return res.json(allSimilar.slice(0, limit));
     } catch (fallbackErr) {
         console.error("Failed fetching similar content:", fallbackErr);
         return res.status(500).json({ error: "Failed to fetch similar content" });
@@ -597,8 +600,8 @@ router.get("/shows/page/:page", async (req: Request, res: Response) => {
 
 export function warmCache() {
     if (!PROXY_URL) return;
-    void fetchPopularMedia("movie", 20).catch(() => {});
-    void fetchPopularMedia("tv", 20).catch(() => {});
+    void fetchPopularMedia("movie", 50).catch(() => {});
+    void fetchPopularMedia("tv", 50).catch(() => {});
     setTimeout(() => {
         void fetchUpcomingMedia("movie", 10).catch(() => {});
         void fetchUpcomingMedia("tv", 10).catch(() => {});
