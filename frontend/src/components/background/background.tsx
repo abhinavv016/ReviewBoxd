@@ -1,48 +1,7 @@
 "use client";
 import Image from "next/image";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { isTmdbUrl } from "@/lib/tmdbImage";
-
-const POSTER_CACHE_KEY = "rb_bg_posters_v2";
-const MAX_POSTERS = 84;
-let memoryPosters: string[] | null = null;
-let inflightPostersPromise: Promise<string[]> | null = null;
-
-function fetchPostersDeduplicated(): Promise<string[]> {
-    if (memoryPosters && memoryPosters.length > 0) {
-        return Promise.resolve(memoryPosters);
-    }
-    if (inflightPostersPromise) {
-        return inflightPostersPromise;
-    }
-
-    inflightPostersPromise = fetch("/api/posters")
-        .then(async (res) => {
-            if (!res.ok) return [];
-            const data: unknown = await res.json();
-            if (!Array.isArray(data)) return [];
-            const optimized = data.slice(0, MAX_POSTERS).map((u) => toThumbUrl(String(u)));
-            if (optimized.length > 0) {
-                memoryPosters = optimized;
-                try {
-                    sessionStorage.setItem(POSTER_CACHE_KEY, JSON.stringify(optimized));
-                } catch {
-                    // Ignore storage quota errors
-                }
-            }
-            return optimized;
-        })
-        .catch(() => [])
-        .finally(() => {
-            inflightPostersPromise = null;
-        });
-
-    return inflightPostersPromise;
-}
-
-function toThumbUrl(url: string): string {
-    return url.replace("/t/p/original/", "/t/p/w342/");
-}
+import { BACKGROUND_POSTERS } from "./backgroundPosters";
 
 interface PosterTileProps {
     src: string;
@@ -80,7 +39,7 @@ const PosterTile = memo(function PosterTile({ src, index, isGlowing, onSettled }
                     alt={`poster-${index}`}
                     fill
                     sizes="(max-width: 768px) 20vw, 8vw"
-                    unoptimized={!isTmdbUrl(src)}
+                    unoptimized
                     onLoad={() => markSettled(true)}
                     onError={() => markSettled(false)}
                     className={`object-cover transition-opacity duration-500 ease-out ${
@@ -101,45 +60,13 @@ const PosterTile = memo(function PosterTile({ src, index, isGlowing, onSettled }
 });
 
 export default function Background() {
-    const [posters, setPosters] = useState<string[]>(() => memoryPosters ?? []);
+    const posters = BACKGROUND_POSTERS;
     const [visibleCount, setVisibleCount] = useState(0);
     const [settledCount, setSettledCount] = useState(0);
     const [glowIndex, setGlowIndex] = useState<number | null>(null);
 
     const handleSettled = useCallback(() => {
         setSettledCount((prev) => prev + 1);
-    }, []);
-
-    useEffect(() => {
-        if (memoryPosters && memoryPosters.length > 0) {
-            setPosters(memoryPosters);
-            return;
-        }
-
-        try {
-            const cached = sessionStorage.getItem(POSTER_CACHE_KEY);
-            if (cached) {
-                const parsed = JSON.parse(cached);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    memoryPosters = parsed;
-                    setPosters(parsed);
-                    return;
-                }
-            }
-        } catch {
-            // Ignore sessionStorage errors
-        }
-
-        let cancelled = false;
-        void fetchPostersDeduplicated().then((optimized) => {
-            if (!cancelled && optimized.length > 0) {
-                setPosters(optimized);
-            }
-        });
-
-        return () => {
-            cancelled = true;
-        };
     }, []);
 
     useEffect(() => {
