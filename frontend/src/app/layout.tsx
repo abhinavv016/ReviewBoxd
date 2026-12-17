@@ -8,8 +8,9 @@ import Navbar from "@/components/homePage/Navbar";
 import RouteProgressBar from "@/components/ui/RouteProgressBar";
 
 export const metadata: Metadata = {
-  title: "Reviewboxd",
-  description: "Letterboxd alternative with movies, series, and anime",
+  title: "Reviewboxd - Track, Rate & Discover Cinema",
+  description:
+    "Track films and TV series you've watched, build your watchlist, rate with half-stars, log your cinema diary, and get AI-powered recommendations.",
 };
 
 export default function RootLayout({
@@ -25,7 +26,7 @@ export default function RootLayout({
         </Suspense>
         <BackgroundWrapper>
           <Providers>
-            <Navbar/>
+            <Navbar />
             {children}
           </Providers>
         </BackgroundWrapper>
