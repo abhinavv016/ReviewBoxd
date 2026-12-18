@@ -25,6 +25,14 @@ if (!PROXY_URL) {
 
 console.log("Using PROXY_URL:", PROXY_URL);
 
+app.get("/", (_req, res) => {
+  res.json({ status: "ok", service: "reviewboxd-backend" });
+});
+
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok", service: "reviewboxd-backend" });
+});
+
 app.use("/api/recommendations", recommendationsRouter);
 app.use("/", moviesRouter);
 

@@ -34,6 +34,14 @@ function cachedTmdbGet<T>(key: string, ttlMs: number, loader: () => Promise<T>):
 
 // ---------------- Routes ---------------- //
 
+app.get("/", (_req: Request, res: Response) => {
+    res.json({ status: "ok", service: "reviewboxd-proxy" });
+});
+
+app.get("/health", (_req: Request, res: Response) => {
+    res.json({ status: "ok", service: "reviewboxd-proxy" });
+});
+
 app.get("/cache/stats", (_req: Request, res: Response) => {
     res.json({ success: true, stats: proxyCache.getStats() });
 });
