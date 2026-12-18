@@ -1,10 +1,13 @@
 import Image from "next/image";
+import Link from "next/link";
+import { Play } from "lucide-react";
 import Cast from "@/components/contentPage/castComp";
 import Crew from "@/components/contentPage/crewComp";
 import Details from "@/components/contentPage/detailsComp";
 import fetchComp from "@/lib/fetchDetails";
 import { fetchSimilarMedia } from "@/lib/fetchSimilar";
 import Tabs from "@/components/contentPage/tabsComp";
+import ContentDetailsCard from "@/components/contentPage/ContentDetailsCard";
 import ReviewsSection, { ContentReviewItem } from "@/components/contentPage/ReviewsSection";
 import SimilarSection from "@/components/contentPage/SimilarSection";
 import ContentActionPanel from "@/components/activity/ContentActionPanel";
@@ -104,14 +107,18 @@ export default async function ContentPage({
     const title = content.title || content.name || "Unknown Title";
     const originalTitle = content.original_title || content.original_name;
     const releaseYear = (content.release_date || content.first_air_date)?.slice(0, 4);
-    const networks = (content.networks || [])
-        .map((n: { name: string }) => n.name)
-        .filter(Boolean)
-        .join(", ") || null;
-    const creators = (content.created_by || [])
-        .map((c: { name: string }) => c.name)
-        .filter(Boolean)
-        .join(", ") || null;
+    const trailerKey: string | null = result.data.trailerKey || null;
+    const trailerUrl = trailerKey
+        ? `https://www.youtube.com/watch?v=${trailerKey}`
+        : `https://www.youtube.com/results?search_query=${encodeURIComponent(
+              `${title}${releaseYear ? ` ${releaseYear}` : ""} official trailer`
+          )}`;
+    const networks: { id?: number; name: string }[] = Array.isArray(content.networks)
+        ? content.networks.filter((n: { name?: string }) => Boolean(n?.name))
+        : [];
+    const creators: { id?: number; name: string }[] = Array.isArray(content.created_by)
+        ? content.created_by.filter((c: { name?: string }) => Boolean(c?.name))
+        : [];
 
     const rating = typeof content.vote_average === "number" && content.vote_average > 0
         ? content.vote_average.toFixed(1)
@@ -186,24 +193,36 @@ export default async function ContentPage({
             <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-20 sm:pt-28 md:pt-36">
                 <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
                     
-                    {/* Left: Poster */}
-                    <div className="relative w-36 sm:w-48 lg:w-60 shrink-0 aspect-[2/3] rounded-lg border-2 border-[#D4AF37]/30 overflow-hidden shadow-2xl bg-[#1B1F2A] mx-auto sm:mx-0">
-                        {content.poster_path ? (
-                            <Image
-                                src={getTmdbImageUrl(content.poster_path, "w500") || ""}
-                                alt={title}
-                                fill
-                                priority
-                                sizes="(max-width: 640px) 144px, (max-width: 1024px) 192px, 240px"
-                                placeholder="blur"
-                                blurDataURL={POSTER_BLUR_DATA_URL}
-                                className="object-cover"
-                            />
-                        ) : (
-                            <div className="w-full h-full flex items-center justify-center p-3 text-center text-xs text-[#A19B8F]">
-                                {title}
-                            </div>
-                        )}
+                    {/* Left: Poster & Trailer */}
+                    <div className="flex flex-col items-center sm:items-start w-36 sm:w-48 lg:w-60 shrink-0 mx-auto sm:mx-0 gap-3">
+                        <div className="relative w-full aspect-[2/3] rounded-lg border-2 border-[#D4AF37]/30 overflow-hidden shadow-2xl bg-[#1B1F2A]">
+                            {content.poster_path ? (
+                                <Image
+                                    src={getTmdbImageUrl(content.poster_path, "w500") || ""}
+                                    alt={title}
+                                    fill
+                                    priority
+                                    sizes="(max-width: 640px) 144px, (max-width: 1024px) 192px, 240px"
+                                    placeholder="blur"
+                                    blurDataURL={POSTER_BLUR_DATA_URL}
+                                    className="object-cover"
+                                />
+                            ) : (
+                                <div className="w-full h-full flex items-center justify-center p-3 text-center text-xs text-[#A19B8F]">
+                                    {title}
+                                </div>
+                            )}
+                        </div>
+
+                        <a
+                            href={trailerUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#14171F]/90 hover:bg-[#D4AF37] text-[#F5F2EB] hover:text-[#0A0B0F] px-3.5 py-2.5 text-xs sm:text-sm font-semibold tracking-wide transition-colors shadow-lg cursor-pointer"
+                        >
+                            <Play size={14} className="fill-current" />
+                            <span>Watch Trailer</span>
+                        </a>
                     </div>
 
                     {/* Middle: Details & Tabs */}
@@ -215,19 +234,67 @@ export default async function ContentPage({
 
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:text-base text-[#A19B8F] mt-2">
                                 {releaseYear && <span className="font-semibold text-[#D4AF37]">{releaseYear}</span>}
-                                {directors && (
+                                {directors.length > 0 && (
                                     <span>
-                                        Directed by <strong className="text-[#F5F2EB]">{directors}</strong>
+                                        Directed by{" "}
+                                        {directors.map((director, idx) => (
+                                            <span key={`${director.id ?? director.name}-${idx}`}>
+                                                {idx > 0 && ", "}
+                                                {director.id ? (
+                                                    <Link
+                                                        href={`/person/director/${director.id}`}
+                                                        prefetch={false}
+                                                        className="font-bold text-[#F5F2EB] hover:text-[#D4AF37] underline decoration-[#D4AF37]/40 underline-offset-4 transition-colors"
+                                                    >
+                                                        {director.name}
+                                                    </Link>
+                                                ) : (
+                                                    <strong className="text-[#F5F2EB]">{director.name}</strong>
+                                                )}
+                                            </span>
+                                        ))}
                                     </span>
                                 )}
-                                {creators && (
+                                {creators.length > 0 && (
                                     <span>
-                                        Created by <strong className="text-[#F5F2EB]">{creators}</strong>
+                                        Created by{" "}
+                                        {creators.map((creator, idx) => (
+                                            <span key={`${creator.id ?? creator.name}-${idx}`}>
+                                                {idx > 0 && ", "}
+                                                {creator.id ? (
+                                                    <Link
+                                                        href={`/person/crew/${creator.id}`}
+                                                        prefetch={false}
+                                                        className="font-bold text-[#F5F2EB] hover:text-[#D4AF37] underline decoration-[#D4AF37]/40 underline-offset-4 transition-colors"
+                                                    >
+                                                        {creator.name}
+                                                    </Link>
+                                                ) : (
+                                                    <strong className="text-[#F5F2EB]">{creator.name}</strong>
+                                                )}
+                                            </span>
+                                        ))}
                                     </span>
                                 )}
-                                {networks && (
+                                {networks.length > 0 && (
                                     <span>
-                                        Network: <strong className="text-[#F5F2EB]">{networks}</strong>
+                                        Network:{" "}
+                                        {networks.map((network, idx) => (
+                                            <span key={`${network.id ?? network.name}-${idx}`}>
+                                                {idx > 0 && ", "}
+                                                {network.id ? (
+                                                    <Link
+                                                        href={`/network/${network.id}`}
+                                                        prefetch={false}
+                                                        className="font-bold text-[#F5F2EB] hover:text-[#D4AF37] underline decoration-[#D4AF37]/40 underline-offset-4 transition-colors"
+                                                    >
+                                                        {network.name}
+                                                    </Link>
+                                                ) : (
+                                                    <strong className="text-[#F5F2EB]">{network.name}</strong>
+                                                )}
+                                            </span>
+                                        ))}
                                     </span>
                                 )}
                             </div>
@@ -288,9 +355,17 @@ export default async function ContentPage({
                             )}
                         </div>
 
-                        {/* Mobile Action Card: Displayed right here on screens < lg */}
-                        <div className="lg:hidden mt-6 w-full max-w-sm mx-auto sm:mx-0">
+                        {/* Mobile Action Card & Details: Displayed right here on screens < lg */}
+                        <div className="lg:hidden mt-6 w-full max-w-sm mx-auto sm:mx-0 flex flex-col gap-4">
                             <ContentActionPanel media={mediaPayload} />
+                            <ContentDetailsCard
+                                details={{
+                                    studio: studio ?? [],
+                                    country: country ?? [],
+                                    spoken_language: spoken_language ?? [],
+                                    genres: genres ?? [],
+                                }}
+                            />
                         </div>
 
                         {/* More Information Grid */}
@@ -347,26 +422,31 @@ export default async function ContentPage({
                             </div>
                         )}
 
-                        {/* Cast, Crew, Details Tabs */}
-                        <div className="w-full mt-6">
-                            <Tabs
-                                cast={cast ?? []}
-                                crew={topCrew ?? []}
-                                details={{
-                                    studio: studio ?? [],
-                                    country: country ?? [],
-                                    spoken_language: spoken_language ?? [],
-                                    genres: genres ?? [],
-                                }}
-                            />
-                        </div>
                     </div>
 
-                    {/* Right: Desktop Action Card (hidden on mobile, visible on lg+) */}
-                    <div className="hidden lg:block w-64 shrink-0">
+                    {/* Right: Desktop Action Card & Details (hidden on mobile, visible on lg+) */}
+                    <div className="hidden lg:flex lg:flex-col gap-4 w-64 shrink-0">
                         <ContentActionPanel media={mediaPayload} />
+                        <ContentDetailsCard
+                            details={{
+                                studio: studio ?? [],
+                                country: country ?? [],
+                                spoken_language: spoken_language ?? [],
+                                genres: genres ?? [],
+                            }}
+                        />
                     </div>
 
+                </div>
+
+                {/* Cast & Crew Tabs (Full width below hero row) */}
+                <div className="w-full mt-8">
+                    <Tabs
+                        mediaType={media_type}
+                        contentId={id}
+                        cast={cast ?? []}
+                        crew={topCrew ?? []}
+                    />
                 </div>
 
                 {/* Reviews Section */}

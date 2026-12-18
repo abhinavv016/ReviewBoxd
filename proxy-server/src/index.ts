@@ -421,6 +421,176 @@ app.get("/:media_type/:id/recommendations", async (req: Request, res: Response) 
     }
 });
 
+interface RawPersonCredit {
+    id?: number;
+    media_type?: string;
+    title?: string;
+    name?: string;
+    poster_path?: string | null;
+    release_date?: string;
+    first_air_date?: string;
+    popularity?: number;
+    vote_average?: number;
+    vote_count?: number;
+    character?: string;
+    job?: string;
+    department?: string;
+}
+
+function trimPersonCredit(item: RawPersonCredit) {
+    return {
+        id: item.id,
+        media_type: item.media_type,
+        ...(item.title ? { title: item.title } : {}),
+        ...(item.name ? { name: item.name } : {}),
+        poster_path: item.poster_path ?? null,
+        release_date: item.release_date || item.first_air_date || null,
+        popularity: item.popularity ?? 0,
+        vote_average: item.vote_average ?? 0,
+        vote_count: item.vote_count ?? 0,
+        ...(item.character ? { character: item.character } : {}),
+        ...(item.job ? { job: item.job } : {}),
+        ...(item.department ? { department: item.department } : {}),
+    };
+}
+
+app.get("/person/:id", async (req: Request, res: Response) => {
+    const id = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ error: "Invalid person id" });
+    }
+
+    try {
+        const data = await cachedTmdbGet(
+            buildCacheKey("person", { id }),
+            CACHE_TTL.PERSON,
+            async () => {
+                const resData = await tmdbClient.get(`/person/${id}`, {
+                    params: { append_to_response: "combined_credits" },
+                });
+                const p = resData.data || {};
+                const cast: RawPersonCredit[] = Array.isArray(p.combined_credits?.cast)
+                    ? p.combined_credits.cast
+                    : [];
+                const crew: RawPersonCredit[] = Array.isArray(p.combined_credits?.crew)
+                    ? p.combined_credits.crew
+                    : [];
+
+                return {
+                    person: {
+                        id: p.id,
+                        name: p.name,
+                        biography: p.biography || "",
+                        birthday: p.birthday || null,
+                        deathday: p.deathday || null,
+                        place_of_birth: p.place_of_birth || null,
+                        profile_path: p.profile_path || null,
+                        known_for_department: p.known_for_department || null,
+                    },
+                    cast: cast
+                        .filter((c) => c.media_type === "movie" || c.media_type === "tv")
+                        .map(trimPersonCredit),
+                    crew: crew
+                        .filter((c) => c.media_type === "movie" || c.media_type === "tv")
+                        .map(trimPersonCredit),
+                };
+            }
+        );
+        res.json(data);
+    } catch (error: unknown) {
+        console.error("Failed fetching person credits:", error);
+        res.status(500).json({ error: "Failed to fetch person credits" });
+    }
+});
+
+app.get("/network/:id", async (req: Request, res: Response) => {
+    const id = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ error: "Invalid network id" });
+    }
+
+    try {
+        const data = await cachedTmdbGet(
+            buildCacheKey("network", { id }),
+            CACHE_TTL.NETWORK,
+            async () => {
+                const [networkRes, imagesRes, page1, page2, page3] = await Promise.all([
+                    tmdbClient.get(`/network/${id}`),
+                    tmdbClient.get(`/network/${id}/images`).catch(() => ({ data: { logos: [] } })),
+                    tmdbClient.get("/discover/tv", {
+                        params: {
+                            with_networks: id,
+                            sort_by: "popularity.desc",
+                            include_adult: false,
+                            language: "en-US",
+                            page: 1,
+                        },
+                    }),
+                    tmdbClient.get("/discover/tv", {
+                        params: {
+                            with_networks: id,
+                            sort_by: "popularity.desc",
+                            include_adult: false,
+                            language: "en-US",
+                            page: 2,
+                        },
+                    }).catch(() => ({ data: { results: [] } })),
+                    tmdbClient.get("/discover/tv", {
+                        params: {
+                            with_networks: id,
+                            sort_by: "popularity.desc",
+                            include_adult: false,
+                            language: "en-US",
+                            page: 3,
+                        },
+                    }).catch(() => ({ data: { results: [] } })),
+                ]);
+
+                const net = networkRes.data || {};
+                const logos = Array.isArray(imagesRes.data?.logos) ? imagesRes.data.logos : [];
+                const logoPath = logos[0]?.file_path || net.logo_path || null;
+                const rawShows = [
+                    ...(page1.data?.results || []),
+                    ...(page2.data?.results || []),
+                    ...(page3.data?.results || []),
+                ];
+
+                const seen = new Set<number>();
+                const shows = [];
+                for (const s of rawShows) {
+                    if (!s?.id || seen.has(s.id)) continue;
+                    seen.add(s.id);
+                    shows.push({
+                        id: s.id,
+                        media_type: "tv" as const,
+                        title: s.name || s.original_name || "Untitled",
+                        poster_path: s.poster_path ?? null,
+                        release_date: s.first_air_date || null,
+                        popularity: Number(s.popularity ?? 0),
+                        vote_average: Number(s.vote_average ?? 0),
+                    });
+                }
+
+                return {
+                    network: {
+                        id: net.id,
+                        name: net.name,
+                        headquarters: net.headquarters || null,
+                        homepage: net.homepage || null,
+                        origin_country: net.origin_country || null,
+                        logo_path: logoPath,
+                    },
+                    shows,
+                };
+            }
+        );
+        res.json(data);
+    } catch (error: unknown) {
+        console.error("Failed fetching network shows:", error);
+        res.status(500).json({ error: "Failed to fetch network shows" });
+    }
+});
+
 app.get("/:media_type/:id/similar", async (req: Request, res: Response) => {
     const { media_type, id } = req.params;
     const page = Number(req.query.page) || 1;
@@ -444,6 +614,23 @@ app.get("/:media_type/:id/similar", async (req: Request, res: Response) => {
     }
 });
 
+interface RawVideo {
+    site?: string;
+    type?: string;
+    official?: boolean;
+    key?: string;
+}
+
+function pickYoutubeTrailerKey(videos: RawVideo[]): string | null {
+    const yt = videos.filter((v) => v.site === "YouTube" && Boolean(v.key));
+    const best =
+        yt.find((v) => v.type === "Trailer" && v.official) ||
+        yt.find((v) => v.type === "Trailer") ||
+        yt.find((v) => v.type === "Teaser") ||
+        yt[0];
+    return best?.key || null;
+}
+
 app.get("/:media_type/:id", async (req: Request, res: Response) => {
     const { media_type, id } = req.params;
     if (!["movie", "tv"].includes(media_type || "")) {
@@ -452,36 +639,48 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
 
     try {
         const data = await cachedTmdbGet(
-            buildCacheKey("detail", { mediaType: media_type, id }),
+            buildCacheKey("detail", { mediaType: media_type, id, v: 3 }),
             CACHE_TTL.DETAILS,
             async () => {
             const [details, crew] = await Promise.all([
-                tmdbClient.get(`/${media_type}/${id}`),
+                tmdbClient.get(`/${media_type}/${id}`, {
+                    params: { append_to_response: "videos" },
+                }),
                 tmdbClient.get(`/${media_type}/${id}/credits`),
             ]);
+            const rawDetails = { ...(details.data || {}) };
+            const rawVideos: RawVideo[] = Array.isArray(rawDetails.videos?.results)
+                ? rawDetails.videos.results
+                : [];
+            delete rawDetails.videos;
+            const trailerKey = pickYoutubeTrailerKey(rawVideos);
+
             const rawCast = Array.isArray(crew.data?.cast) ? crew.data.cast : [];
             const rawCrew = Array.isArray(crew.data?.crew) ? crew.data.crew : [];
             const directors = rawCrew.filter((p: { job?: string }) => p.job === "Director");
-            const topCrew = rawCrew.slice(0, 50);
+            const topCrew = rawCrew.slice(0, 100);
             const mergedCrew = Array.from(
                 new Map([...directors, ...topCrew].map((p: { id?: number; name?: string; job?: string }) => [`${p.id ?? p.name}:${p.job ?? ""}`, p])).values()
             );
 
             return {
-                details: details.data,
+                details: rawDetails,
+                trailerKey,
                 crew: {
                     id: crew.data?.id,
-                    cast: rawCast.slice(0, 50).map((c: { id?: number; name?: string; character?: string; popularity?: number }) => ({
+                    cast: rawCast.slice(0, 100).map((c: { id?: number; name?: string; character?: string; profile_path?: string | null; popularity?: number }) => ({
                         id: c.id,
                         name: c.name,
                         character: c.character,
+                        profile_path: c.profile_path ?? null,
                         popularity: c.popularity,
                     })),
-                    crew: mergedCrew.map((c: { id?: number; name?: string; job?: string; department?: string; popularity?: number }) => ({
+                    crew: mergedCrew.map((c: { id?: number; name?: string; job?: string; department?: string; profile_path?: string | null; popularity?: number }) => ({
                         id: c.id,
                         name: c.name,
                         job: c.job,
                         department: c.department,
+                        profile_path: c.profile_path ?? null,
                         popularity: c.popularity,
                     })),
                 },

@@ -1,48 +1,66 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { ArrowRight } from "lucide-react";
+import type { PersonCreditLink } from "./castComp";
+import CreditPersonCard from "./CreditPersonCard";
 
-type TabType = "cast" | "crew" | "details";
+type TabType = "cast" | "crew";
+
+const MAX_SLIDER_CARDS = 10;
 
 function Tabs({
+    mediaType,
+    contentId,
     cast,
     crew,
-    details,
 }: {
-    cast: string[];
-    crew: string[];
-    details: { studio: string[]; country: string[]; spoken_language: string[]; genres: string[] };
+    mediaType: string;
+    contentId: string;
+    cast: PersonCreditLink[];
+    crew: PersonCreditLink[];
 }) {
     const [activeTab, setActiveTab] = useState<TabType>("cast");
-    const [showAll, setShowAll] = useState(false);
+    const tabs: TabType[] = ["cast", "crew"];
 
-    const tabs: TabType[] = ["cast", "crew", "details"];
-    const LIMIT = 30;
-
-    const renderList = (items: string[]) => {
-        const visibleItems = showAll ? items : items.slice(0, LIMIT);
-
+    const renderPersonSlider = (items: PersonCreditLink[], roleType: "actor" | "crew") => {
         if (!items || items.length === 0) {
             return <span className="text-[#7B776E] text-xs">None listed</span>;
         }
 
+        const visibleItems = items.slice(0, MAX_SLIDER_CARDS);
+        const moreHref = `/content/${mediaType}/${contentId}/${roleType === "actor" ? "cast" : "crew"}`;
+        const moreLabel = roleType === "actor" ? "More Cast" : "More Crew";
+
         return (
-            <div className="flex flex-wrap gap-1.5 w-full">
-                {visibleItems.map((name, index) => (
-                    <div key={index} className="bg-[#14171F] border border-white/10 text-xs md:text-sm px-2.5 py-1 rounded-sm text-[#F5F2EB]">
-                        {name}
-                    </div>
+            <div className="flex flex-row items-stretch gap-3 sm:gap-4 py-2 w-full overflow-x-auto no-scrollbar scroll-smooth">
+                {visibleItems.map((person, index) => (
+                    <CreditPersonCard
+                        key={`${person.id ?? person.name}-${index}`}
+                        person={person}
+                        roleType={roleType}
+                        variant="slider"
+                        priority={index < 5}
+                    />
                 ))}
 
-                {items.length > LIMIT && (
-                    <button
-                        type="button"
-                        onClick={() => setShowAll(!showAll)}
-                        className="bg-[#1B1F2A] border border-[#D4AF37]/30 text-xs md:text-sm px-2.5 py-1 rounded-sm cursor-pointer hover:bg-[#D4AF37] hover:text-[#0A0B0F] text-[#D4AF37] font-medium transition-colors"
-                    >
-                        {showAll ? "Show Less" : `+${items.length - LIMIT} More`}
-                    </button>
-                )}
+                <Link
+                    href={moreHref}
+                    prefetch={false}
+                    aria-label={moreLabel}
+                    className="group w-[120px] sm:w-[134px] h-[256px] sm:h-[282px] shrink-0 rounded-lg bg-[#14171F]/90 hover:bg-[#1B1F2A] border border-dashed border-[#D4AF37]/40 hover:border-[#D4AF37] flex flex-col items-center justify-center gap-2.5 p-3 text-center transition-all duration-200 cursor-pointer"
+                >
+                    <span className="w-10 h-10 rounded-full border border-[#D4AF37]/50 bg-[#D4AF37]/10 flex items-center justify-center text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-[#0A0B0F] transition-colors">
+                        <ArrowRight size={18} />
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-[#F5F2EB] group-hover:text-[#D4AF37] transition-colors">
+                        {moreLabel}
+                    </span>
+                    <span className="text-[11px] text-[#A19B8F]">
+                        {items.length} total
+                    </span>
+                </Link>
             </div>
         );
     };
@@ -55,10 +73,7 @@ function Tabs({
                     <button
                         type="button"
                         key={tab}
-                        onClick={() => {
-                            setActiveTab(tab);
-                            setShowAll(false);
-                        }}
+                        onClick={() => setActiveTab(tab)}
                         className={`pb-2 text-sm md:text-base capitalize cursor-pointer transition-colors ${
                             activeTab === tab
                                 ? "border-b-2 border-[#D4AF37] text-[#D4AF37] font-semibold"
@@ -72,28 +87,8 @@ function Tabs({
 
             {/* Tab Content */}
             <div className="w-full">
-                {activeTab === "cast" && renderList(cast)}
-                {activeTab === "crew" && renderList(crew)}
-                {activeTab === "details" && (
-                    <div className="flex flex-col text-sm md:text-base space-y-3 md:space-y-4">
-                        {[
-                            { label: "Studios", items: details.studio },
-                            { label: "Country", items: details.country },
-                            { label: "Spoken Language", items: details.spoken_language },
-                            { label: "Genres", items: details.genres },
-                        ].map(({ label, items }, i) => (
-                            <div
-                                key={i}
-                                className="flex flex-col sm:flex-row sm:items-start sm:gap-3"
-                            >
-                                <div className="font-medium w-full sm:w-[160px] text-[#A19B8F] mb-1 sm:mb-0 shrink-0">
-                                    {label}
-                                </div>
-                                <div className="flex-1">{renderList(items)}</div>
-                            </div>
-                        ))}
-                    </div>
-                )}
+                {activeTab === "cast" && renderPersonSlider(cast, "actor")}
+                {activeTab === "crew" && renderPersonSlider(crew, "crew")}
             </div>
         </div>
     );

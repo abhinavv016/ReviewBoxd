@@ -14,7 +14,7 @@ export default function BackgroundWrapper({
     return (
         <>
             {!isContentPage && <Background />}
-            <main className="relative z-10">{children}</main>
+            <main className="relative z-10 flex-1">{children}</main>
         </>
     );
 }

@@ -35,6 +35,8 @@ export const CACHE_TTL = {
     CREDITS: 24 * 60 * 60 * 1000, // 24 hours
     SEASON: 24 * 60 * 60 * 1000, // 24 hours
     GENRES: 24 * 60 * 60 * 1000, // 24 hours
+    PERSON: 24 * 60 * 60 * 1000, // 24 hours
+    NETWORK: 12 * 60 * 60 * 1000, // 12 hours
 } as const;
 
 export function buildCacheKey(

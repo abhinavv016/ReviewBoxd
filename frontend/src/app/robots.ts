@@ -8,6 +8,10 @@ export default function robots(): MetadataRoute.Robots {
                 allow: ["/", "/movies", "/series", "/popular/", "/content/movie/", "/content/tv/"],
                 disallow: [
                     "/content/*/*/similar",
+                    "/content/*/*/cast",
+                    "/content/*/*/crew",
+                    "/person/",
+                    "/network/",
                     "/search/",
                     "/ask-ai",
                     "/settings",

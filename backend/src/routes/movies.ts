@@ -493,12 +493,12 @@ router.get("/content/:media_type/:id", async (req, res) => {
 
     try {
         const data = await cachedFetch(
-            buildCacheKey("content", { mediaType: media_type, id }),
+            buildCacheKey("content", { mediaType: media_type, id, v: 3 }),
             BACKEND_CACHE_TTL.DETAILS,
             async () => {
                 const response = await proxyHttp.get(`${PROXY_URL}/${media_type}/${id}`);
-                const { details, crew } = response.data;
-                return { details, crew };
+                const { details, crew, trailerKey } = response.data;
+                return { details, crew, trailerKey: trailerKey ?? null };
             }
         );
         res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=172800");
@@ -595,6 +595,187 @@ router.get("/series/page/:page", async (req: Request, res: Response) => {
 router.get("/shows/page/:page", async (req: Request, res: Response) => {
     const page = req.params.page ?? "1";
     return proxyPaginatedCatalog(`series/page/${page}`, `shows/page/${page}`, res, "series");
+});
+
+interface ProxyPersonCredit {
+    id?: number;
+    media_type?: "movie" | "tv";
+    title?: string;
+    name?: string;
+    poster_path?: string | null;
+    release_date?: string | null;
+    popularity?: number;
+    vote_average?: number;
+    vote_count?: number;
+    character?: string;
+    job?: string;
+    department?: string;
+}
+
+interface ProxyPersonPayload {
+    person: {
+        id: number;
+        name: string;
+        biography: string;
+        birthday: string | null;
+        deathday: string | null;
+        place_of_birth: string | null;
+        profile_path: string | null;
+        known_for_department: string | null;
+    };
+    cast: ProxyPersonCredit[];
+    crew: ProxyPersonCredit[];
+}
+
+function formatPersonCredits(credits: ProxyPersonCredit[], roleLabelKey: "character" | "job") {
+    const byKey = new Map<string, {
+        id: number;
+        media_type: "movie" | "tv";
+        title: string;
+        poster_path: string | null;
+        release_date: string | null;
+        popularity: number;
+        vote_average: number;
+        role_detail: string | null;
+    }>();
+
+    for (const item of credits) {
+        if (!item.id || (item.media_type !== "movie" && item.media_type !== "tv")) continue;
+        const key = `${item.media_type}:${item.id}`;
+        const detail = roleLabelKey === "character" ? item.character : item.job;
+        const existing = byKey.get(key);
+        if (existing) {
+            if (detail && existing.role_detail && !existing.role_detail.includes(detail)) {
+                existing.role_detail = `${existing.role_detail}, ${detail}`;
+            } else if (detail && !existing.role_detail) {
+                existing.role_detail = detail;
+            }
+            continue;
+        }
+
+        byKey.set(key, {
+            id: item.id,
+            media_type: item.media_type,
+            title: item.title || item.name || "Untitled",
+            poster_path: item.poster_path
+                ? `https://image.tmdb.org/t/p/w342${item.poster_path}`
+                : null,
+            release_date: item.release_date || null,
+            popularity: Number(item.popularity ?? 0),
+            vote_average: Number(item.vote_average ?? 0),
+            role_detail: detail || null,
+        });
+    }
+
+    return Array.from(byKey.values()).sort((a, b) => {
+        if (b.popularity !== a.popularity) return b.popularity - a.popularity;
+        return String(b.release_date || "").localeCompare(String(a.release_date || ""));
+    });
+}
+
+router.get("/person/:id", async (req: Request, res: Response) => {
+    const id = String(req.params.id || "").trim();
+    const role = String(req.query.role || "actor").toLowerCase();
+
+    if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ error: "Invalid person id" });
+    }
+    if (!["director", "actor", "crew"].includes(role)) {
+        return res.status(400).json({ error: "Invalid role" });
+    }
+
+    try {
+        const raw = await cachedFetch<ProxyPersonPayload>(
+            buildCacheKey("person", { id }),
+            BACKEND_CACHE_TTL.PERSON,
+            async () => {
+                const response = await proxyHttp.get<ProxyPersonPayload>(`${PROXY_URL}/person/${id}`);
+                return response.data;
+            }
+        );
+
+        const rawList =
+            role === "director"
+                ? (raw.crew || []).filter((c) => c.job === "Director")
+                : role === "crew"
+                    ? raw.crew || []
+                    : raw.cast || [];
+
+        const credits = formatPersonCredits(rawList, role === "actor" ? "character" : "job");
+
+        res.set("Cache-Control", "public, max-age=43200, stale-while-revalidate=86400");
+        return res.json({
+            person: {
+                ...raw.person,
+                profile_path: raw.person?.profile_path
+                    ? `https://image.tmdb.org/t/p/w342${raw.person.profile_path}`
+                    : null,
+            },
+            role,
+            credits,
+        });
+    } catch (err: unknown) {
+        console.error("Failed fetching person credits:", err);
+        return res.status(500).json({ error: "Failed to fetch person credits" });
+    }
+});
+
+interface ProxyNetworkPayload {
+    network: {
+        id: number;
+        name: string;
+        headquarters: string | null;
+        homepage: string | null;
+        origin_country: string | null;
+        logo_path: string | null;
+    };
+    shows: {
+        id: number;
+        media_type: "tv";
+        title: string;
+        poster_path: string | null;
+        release_date: string | null;
+        popularity: number;
+        vote_average: number;
+    }[];
+}
+
+router.get("/network/:id", async (req: Request, res: Response) => {
+    const id = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ error: "Invalid network id" });
+    }
+
+    try {
+        const data = await cachedFetch<ProxyNetworkPayload>(
+            buildCacheKey("network", { id }),
+            BACKEND_CACHE_TTL.NETWORK,
+            async () => {
+                const response = await proxyHttp.get<ProxyNetworkPayload>(`${PROXY_URL}/network/${id}`);
+                const payload = response.data;
+                return {
+                    network: {
+                        ...payload.network,
+                        logo_path: payload.network?.logo_path
+                            ? `https://image.tmdb.org/t/p/w342${payload.network.logo_path}`
+                            : null,
+                    },
+                    shows: (payload.shows || []).map((show) => ({
+                        ...show,
+                        poster_path: show.poster_path
+                            ? `https://image.tmdb.org/t/p/w342${show.poster_path}`
+                            : null,
+                    })),
+                };
+            }
+        );
+
+        res.set("Cache-Control", "public, max-age=43200, stale-while-revalidate=86400");
+        return res.json(data);
+    } catch (err: unknown) {
+        console.error("Failed fetching network shows:", err);
+        return res.status(500).json({ error: "Failed to fetch network shows" });
+    }
 });
 
 

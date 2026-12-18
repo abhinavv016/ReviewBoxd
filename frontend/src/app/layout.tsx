@@ -20,7 +20,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="relative min-h-screen bg-[#0A0B0F] text-[#F5F2EB] pb-20 sm:pb-14 overflow-x-clip" suppressHydrationWarning>
+      <body className="relative flex flex-col min-h-screen bg-[#0A0B0F] text-[#F5F2EB] overflow-x-clip" suppressHydrationWarning>
         <Suspense fallback={null}>
           <RouteProgressBar />
         </Suspense>
