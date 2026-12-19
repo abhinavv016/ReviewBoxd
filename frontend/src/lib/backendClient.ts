@@ -6,13 +6,23 @@ export interface BackendFetchOptions {
     timeoutMs?: number;
 }
 
+export class BackendRequestError extends Error {
+    status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = "BackendRequestError";
+        this.status = status;
+    }
+}
+
 const fetchBackendJsonUncached = async (
     path: string,
     revalidate = 3600,
     tagsKey = "tmdb",
-    timeoutMs = 8000
+    timeoutMs = 25000
 ): Promise<unknown> => {
-    const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
+    const backendUrl = (process.env.BACKEND_URL || "http://localhost:4000").replace(/\/+$/, "");
     const tags = tagsKey ? tagsKey.split("|").filter(Boolean) : ["tmdb"];
 
     const res = await fetch(`${backendUrl}${path}`, {
@@ -21,7 +31,10 @@ const fetchBackendJsonUncached = async (
     });
 
     if (!res.ok) {
-        throw new Error(`Backend request failed for ${path} (${res.status})`);
+        throw new BackendRequestError(
+            `Backend request failed for ${path} (${res.status})`,
+            res.status
+        );
     }
 
     return res.json();
@@ -37,7 +50,7 @@ export async function fetchBackendList<T>(
     path: string,
     options: BackendFetchOptions = {}
 ): Promise<T[]> {
-    const { revalidate = 3600, tags = ["tmdb"], timeoutMs = 8000 } = options;
+    const { revalidate = 3600, tags = ["tmdb"], timeoutMs = 25000 } = options;
     try {
         const data = await fetchBackendJson(path, revalidate, tags.join("|"), timeoutMs);
         return Array.isArray(data) ? (data as T[]) : [];

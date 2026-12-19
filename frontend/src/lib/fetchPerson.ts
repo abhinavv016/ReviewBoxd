@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { fetchBackendJson } from "./backendClient";
+import { BackendRequestError, fetchBackendJson } from "./backendClient";
 
 export type PersonRole = "director" | "actor" | "crew";
 
@@ -44,8 +44,11 @@ export const fetchPersonFilmography = cache(
             );
             return data as PersonFilmographyResponse;
         } catch (err) {
+            if (err instanceof BackendRequestError && (err.status === 404 || err.status === 400)) {
+                return null;
+            }
             console.error(`Failed to fetch person ${role}/${id}:`, err);
-            return null;
+            throw err;
         }
     }
 );

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { fetchBackendJson } from "./backendClient";
+import { BackendRequestError, fetchBackendJson } from "./backendClient";
 
 export interface NetworkInfo {
     id: number;
@@ -35,8 +35,11 @@ export const fetchNetworkShows = cache(
             );
             return data as NetworkShowsResponse;
         } catch (err) {
+            if (err instanceof BackendRequestError && (err.status === 404 || err.status === 400)) {
+                return null;
+            }
             console.error(`Failed to fetch network ${id}:`, err);
-            return null;
+            throw err;
         }
     }
 );
