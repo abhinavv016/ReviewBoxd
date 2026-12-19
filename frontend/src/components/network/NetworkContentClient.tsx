@@ -4,10 +4,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, Tv } from "lucide-react";
+import CustomSelect, { type CustomSelectOption } from "@/components/ui/CustomSelect";
 import { POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import type { NetworkInfo, NetworkShowItem } from "@/lib/fetchNetwork";
 
 type SortBy = "popular" | "newest" | "rating";
+
+const NETWORK_SORT_OPTIONS: readonly CustomSelectOption<SortBy>[] = [
+    { value: "popular", label: "Most Popular" },
+    { value: "newest", label: "Newest First" },
+    { value: "rating", label: "Highest Rated" },
+];
 
 interface NetworkContentClientProps {
     network: NetworkInfo;
@@ -107,16 +114,12 @@ export default function NetworkContentClient({
                         Series on {network.name}
                     </h2>
 
-                    <select
-                        aria-label="Sort series"
+                    <CustomSelect
+                        ariaLabel="Sort series"
                         value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value as SortBy)}
-                        className="w-fit rounded-md bg-[#14171F] border border-white/10 px-2.5 py-1.5 text-xs text-[#F5F2EB] focus:outline-none focus:ring-1 focus:ring-[#D4AF37] cursor-pointer"
-                    >
-                        <option value="popular">Most Popular</option>
-                        <option value="newest">Newest First</option>
-                        <option value="rating">Highest Rated</option>
-                    </select>
+                        onChange={setSortBy}
+                        options={NETWORK_SORT_OPTIONS}
+                    />
                 </div>
                 <div className="h-px w-full bg-[#D4AF37]/20 mt-2.5" />
             </div>

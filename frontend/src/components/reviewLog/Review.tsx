@@ -3,10 +3,10 @@
 import Image from "next/image";
 import CrossIcons from "@/icons/crossIcon";
 import StarRating from "@/components/activity/StarRating";
+import CinemaDatePicker from "@/components/ui/CinemaDatePicker";
 import { motion } from "framer-motion";
-import { Calendar } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { getTmdbImageUrl, isTmdbUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
@@ -51,7 +51,6 @@ export default function Review({
     const [rating, setRating] = useState<number | null>(initialRating);
     const [watchedDate, setWatchedDate] = useState<string>(initialWatchedDate || todayStr);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const dateInputRef = useRef<HTMLInputElement | null>(null);
 
     const handleOverlayClick = (e: React.MouseEvent<HTMLDivElement>) => {
         if (e.target === e.currentTarget) {
@@ -195,21 +194,12 @@ export default function Review({
                                 >
                                     Watched On
                                 </label>
-                                <div
-                                    onClick={() => dateInputRef.current?.showPicker?.()}
-                                    className="flex items-center gap-2 bg-[#0E1118] border border-white/15 hover:border-[#D4AF37]/60 rounded-md px-2.5 py-1.5 cursor-pointer transition-colors"
-                                >
-                                    <Calendar className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                                    <input
-                                        ref={dateInputRef}
-                                        id="watched-date"
-                                        type="date"
-                                        max={todayStr}
-                                        value={watchedDate}
-                                        onChange={(e) => setWatchedDate(e.target.value || todayStr)}
-                                        className="bg-transparent text-xs sm:text-sm text-[#F5F2EB] focus:outline-none cursor-pointer [color-scheme:dark]"
-                                    />
-                                </div>
+                                <CinemaDatePicker
+                                    id="watched-date"
+                                    value={watchedDate}
+                                    maxDate={todayStr}
+                                    onChange={setWatchedDate}
+                                />
                             </div>
 
                             {/* Submit Button */}

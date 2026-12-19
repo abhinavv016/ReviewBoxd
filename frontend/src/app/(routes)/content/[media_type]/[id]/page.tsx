@@ -5,13 +5,13 @@ import Cast from "@/components/contentPage/castComp";
 import Crew from "@/components/contentPage/crewComp";
 import Details from "@/components/contentPage/detailsComp";
 import fetchComp from "@/lib/fetchDetails";
+import { getReviewsForMedia } from "@/lib/fetchReviews";
 import { fetchSimilarMedia } from "@/lib/fetchSimilar";
 import Tabs from "@/components/contentPage/tabsComp";
 import ContentDetailsCard from "@/components/contentPage/ContentDetailsCard";
-import ReviewsSection, { ContentReviewItem } from "@/components/contentPage/ReviewsSection";
+import ReviewsSection from "@/components/contentPage/ReviewsSection";
 import SimilarSection from "@/components/contentPage/SimilarSection";
 import ContentActionPanel from "@/components/activity/ContentActionPanel";
-import { prisma } from "@/lib/prisma";
 import { getTmdbImageUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { notFound } from "next/navigation";
 
@@ -65,35 +65,14 @@ export default async function ContentPage({
         notFound();
     }
 
-    const [result, cast, crewDetails, details, similarItems, rawMediaReviews] = await Promise.all([
+    const [result, cast, crewDetails, details, similarItems, formattedReviews] = await Promise.all([
         fetchComp({ media_type, id }),
         Cast({ params: { media_type, id } }),
         Crew({ params: { media_type, id } }),
         Details({ params: { media_type, id } }),
         fetchSimilarMedia(media_type, id, 10, 3600),
-        prisma.reviews
-            .findMany({
-                where: {
-                    mediaId: String(id),
-                    content: { not: "" },
-                },
-                include: {
-                    user: { select: { username: true } },
-                    watchedMovie: { select: { liked: true } },
-                },
-                orderBy: { updatedAt: "desc" },
-            })
-            .catch(() => []),
+        getReviewsForMedia(String(id)),
     ]);
-
-    const formattedReviews: ContentReviewItem[] = rawMediaReviews.map((r) => ({
-        id: r.id,
-        content: r.content,
-        rating: r.rating,
-        updatedAt: r.updatedAt.toISOString(),
-        liked: Boolean(r.watchedMovie?.liked),
-        username: r.user.username,
-    }));
 
     const directors = crewDetails.directors;
     const topCrew = crewDetails.topCrew;
@@ -450,7 +429,11 @@ export default async function ContentPage({
                 </div>
 
                 {/* Reviews Section */}
-                <ReviewsSection reviews={formattedReviews} />
+                <ReviewsSection
+                    mediaId={String(id)}
+                    mediaType={media_type}
+                    reviews={formattedReviews}
+                />
 
                 {/* Similar Movies / TV Shows (10 in single scrollable line + arrow card) */}
                 <SimilarSection

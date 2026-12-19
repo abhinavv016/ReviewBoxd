@@ -25,6 +25,7 @@ model User {
   Watched   WatchedMovie[]
   Reviews Reviews[]
   ReviewReply ReviewReply[]
+  ReviewLikes ReviewLike[]
 }
 
 model Watchlist {
@@ -76,6 +77,7 @@ model Reviews {
   rating         Float?        
   likedCount     Int         @default(0)
   replies        ReviewReply[]
+  reviewLikes    ReviewLike[]
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
@@ -99,4 +101,17 @@ model ReviewReply {
 
   review    Reviews  @relation(fields: [reviewId], references: [id])
   user      User     @relation(fields: [userId], references: [id])
+}
+
+model ReviewLike {
+  id        Int      @id @default(autoincrement())
+  reviewId  Int
+  userId    String
+  createdAt DateTime @default(now())
+
+  review    Reviews  @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, userId])
+  @@index([userId])
 }

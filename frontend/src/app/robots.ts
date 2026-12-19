@@ -10,6 +10,7 @@ export default function robots(): MetadataRoute.Robots {
                     "/content/*/*/similar",
                     "/content/*/*/cast",
                     "/content/*/*/crew",
+                    "/content/*/*/reviews",
                     "/person/",
                     "/network/",
                     "/search/",

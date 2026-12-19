@@ -351,6 +351,11 @@ export default function MediaActionCard({ media, initialStatus }: MediaActionCar
                             setWatchedDate(savedWatchedAt);
                             setWatched(true);
                             setInWatchlist(false);
+                            window.dispatchEvent(
+                                new CustomEvent("rb:reviews-updated", {
+                                    detail: { mediaId: String(media.id) },
+                                })
+                            );
                             router.refresh();
                         }}
                     />

@@ -1,7 +1,30 @@
 import { authOptions } from "@/lib/auth";
+import { getReviewsForMedia } from "@/lib/fetchReviews";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+
+export async function GET(req: NextRequest) {
+    const mediaId = req.nextUrl.searchParams.get("mediaId")?.trim();
+    if (!mediaId) {
+        return NextResponse.json({ error: "Missing mediaId" }, { status: 400 });
+    }
+
+    try {
+        const session = await getServerSession(authOptions);
+        const viewerId = session?.user?.id || null;
+        const reviews = await getReviewsForMedia(mediaId, viewerId);
+
+        return NextResponse.json(
+            { reviews },
+            { headers: { "Cache-Control": "no-store" } }
+        );
+    } catch (err) {
+        console.error("Failed fetching reviews:", err);
+        return NextResponse.json({ error: "Failed to fetch reviews" }, { status: 500 });
+    }
+}
 
 function isValidHalfStarRating(value: unknown): value is number {
     return (
@@ -159,10 +182,22 @@ export async function POST(req: NextRequest) {
                 },
             });
 
+            if (normalizedMediaType) {
+                revalidatePath(`/content/${normalizedMediaType}/${mediaKey}`);
+                revalidatePath(`/content/${normalizedMediaType}/${mediaKey}/reviews`);
+            } else {
+                revalidatePath(`/content/movie/${mediaKey}`);
+                revalidatePath(`/content/movie/${mediaKey}/reviews`);
+                revalidatePath(`/content/tv/${mediaKey}`);
+                revalidatePath(`/content/tv/${mediaKey}/reviews`);
+            }
+
             return NextResponse.json({
                 message: "Review saved successfully",
+                id: review.id,
                 content: review.content,
                 rating: review.rating,
+                likedCount: review.likedCount,
                 watchedAt: watched.watchedAt.toISOString().slice(0, 10),
                 watched: true,
                 inWatchlist: false,
