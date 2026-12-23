@@ -358,6 +358,7 @@ app.get("/discover/:media_type", async (req: Request, res: Response) => {
 
     const allowedParams = [
         "with_genres",
+        "with_keywords",
         "sort_by",
         "page",
         "primary_release_date.gte",
@@ -591,6 +592,46 @@ app.get("/network/:id", async (req: Request, res: Response) => {
     }
 });
 
+app.get("/collection/:id", async (req: Request, res: Response) => {
+    const id = String(req.params.id || "").trim();
+    if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ error: "Invalid collection id" });
+    }
+
+    try {
+        const data = await cachedTmdbGet(
+            buildCacheKey("collection", { id }),
+            CACHE_TTL.DETAILS,
+            async () => {
+                const resData = await tmdbClient.get(`/collection/${id}`, {
+                    params: { language: "en-US" },
+                });
+                const c = resData.data || {};
+                const parts = Array.isArray(c.parts) ? c.parts : [];
+                return {
+                    id: c.id,
+                    name: c.name || null,
+                    parts: parts.map((p: any) => ({
+                        id: p.id,
+                        title: p.title,
+                        poster_path: p.poster_path ?? null,
+                        release_date: p.release_date || null,
+                        genre_ids: Array.isArray(p.genre_ids) ? p.genre_ids : [],
+                        original_language: p.original_language || null,
+                        popularity: Number(p.popularity ?? 0),
+                        vote_average: Number(p.vote_average ?? 0),
+                        vote_count: Number(p.vote_count ?? 0),
+                    })),
+                };
+            }
+        );
+        res.json(data);
+    } catch (error: unknown) {
+        console.error("Failed fetching collection:", error);
+        res.status(500).json({ error: "Failed to fetch collection" });
+    }
+});
+
 app.get("/:media_type/:id/similar", async (req: Request, res: Response) => {
     const { media_type, id } = req.params;
     const page = Number(req.query.page) || 1;
@@ -639,12 +680,12 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
 
     try {
         const data = await cachedTmdbGet(
-            buildCacheKey("detail", { mediaType: media_type, id, v: 3 }),
+            buildCacheKey("detail", { mediaType: media_type, id, v: 4 }),
             CACHE_TTL.DETAILS,
             async () => {
             const [details, crew] = await Promise.all([
                 tmdbClient.get(`/${media_type}/${id}`, {
-                    params: { append_to_response: "videos" },
+                    params: { append_to_response: "videos,keywords" },
                 }),
                 tmdbClient.get(`/${media_type}/${id}/credits`),
             ]);
@@ -654,6 +695,17 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
                 : [];
             delete rawDetails.videos;
             const trailerKey = pickYoutubeTrailerKey(rawVideos);
+
+            const rawKeywordsSource =
+                media_type === "movie"
+                    ? rawDetails.keywords?.keywords
+                    : rawDetails.keywords?.results;
+            const keywords: { id: number; name: string }[] = Array.isArray(rawKeywordsSource)
+                ? rawKeywordsSource
+                      .filter((k: { id?: number; name?: string }) => typeof k?.id === "number" && Boolean(k?.name))
+                      .map((k: { id: number; name: string }) => ({ id: k.id, name: String(k.name) }))
+                : [];
+            delete rawDetails.keywords;
 
             const rawCast = Array.isArray(crew.data?.cast) ? crew.data.cast : [];
             const rawCrew = Array.isArray(crew.data?.crew) ? crew.data.crew : [];
@@ -666,6 +718,7 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
             return {
                 details: rawDetails,
                 trailerKey,
+                keywords,
                 crew: {
                     id: crew.data?.id,
                     cast: rawCast.slice(0, 100).map((c: { id?: number; name?: string; character?: string; profile_path?: string | null; popularity?: number }) => ({

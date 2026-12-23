@@ -22,11 +22,11 @@ export default function SearchBar({ className, onSearch }: SearchBarProps) {
     return (
         <input
             type="text"
-            placeholder="Search..."
+            placeholder="Search movies, actors..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            className={className || "px-3.5 py-1.5 border border-[#D4AF37]/25 rounded-full text-[#F5F2EB] placeholder-[#7B776E] bg-[#14171F]/85 focus:bg-[#1B1F2A] focus:outline-none focus:ring-1 focus:ring-[#D4AF37] w-28 sm:w-36 md:w-44 text-sm transition-all"}
+            className={className || "px-3.5 py-1.5 border border-[#D4AF37]/25 rounded-full text-[#F5F2EB] placeholder-[#7B776E] bg-[#14171F]/85 focus:bg-[#1B1F2A] focus:outline-none focus:ring-1 focus:ring-[#D4AF37] w-32 sm:w-44 md:w-52 text-sm transition-all"}
         />
     );
 }

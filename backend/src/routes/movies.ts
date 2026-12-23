@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import axios from "axios";
 import dotenv from "dotenv";
 import { BACKEND_CACHE_TTL, buildCacheKey, sharedBackendCache } from "../utils/cache";
+import { getHybridSimilarMedia } from "../services/similar.service";
 dotenv.config();
 
 const router = Router();
@@ -369,25 +370,160 @@ router.get("/search", async (req: Request, res: Response) => {
     }
     try {
         const results = await cachedFetch(
-            buildCacheKey("search", { query }),
+            buildCacheKey("search", { query, v: 3 }),
             BACKEND_CACHE_TTL.SEARCH,
             async () => {
                 const response = await proxyHttp.get(`${PROXY_URL}/search`, {
                     params: { query },
                 });
-                const { content } = response.data;
+                const content = Array.isArray(response.data?.content)
+                    ? response.data.content
+                    : [];
 
-                return content.map((item: any) => ({
-                    id: item.id,
-                    title: item.title || item.name,
-                    release_date: item.release_date || item.first_air_date,
-                    overview: item.overview,
-                    popularity: item.popularity,
-                    media_type: item.media_type,
-                    poster_path: item.poster_path
-                        ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-                        : null,
-                }));
+                const filtered = content.filter(
+                    (item: any) =>
+                        item && ["movie", "tv", "person"].includes(item.media_type)
+                );
+
+                const mapped = await Promise.all(
+                    filtered.map(async (item: any) => {
+                        if (item.media_type !== "person") {
+                            return {
+                                id: item.id,
+                                title: item.title || item.name,
+                                release_date: item.release_date || item.first_air_date || null,
+                                overview: item.overview || "",
+                                popularity: Number(item.popularity ?? 0),
+                                media_type: item.media_type,
+                                poster_path: item.poster_path
+                                    ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+                                    : null,
+                            };
+                        }
+
+                        const rawKnownFor = Array.isArray(item.known_for)
+                            ? item.known_for
+                                  .filter((k: any) => k?.media_type === "movie" || k?.media_type === "tv")
+                                  .map((k: any) => k?.title || k?.name)
+                                  .filter((t: unknown): t is string => typeof t === "string" && t.length > 0)
+                                  .slice(0, 3)
+                            : [];
+
+                        const preferredDepartment = item.known_for_department || null;
+                        const preferredRole: "director" | "actor" | "crew" =
+                            preferredDepartment === "Directing"
+                                ? "director"
+                                : preferredDepartment === "Acting"
+                                  ? "actor"
+                                  : "crew";
+
+                        let profilePath: string | null = item.profile_path || null;
+                        let role: "director" | "actor" | "crew" = preferredRole;
+                        let knownFor: string[] = rawKnownFor;
+                        let creditCount = 0;
+
+                        try {
+                            const personData = await cachedFetch<ProxyPersonPayload>(
+                                buildCacheKey("person", { id: String(item.id) }),
+                                BACKEND_CACHE_TTL.PERSON,
+                                async () => {
+                                    const pRes = await proxyHttp.get<ProxyPersonPayload>(
+                                        `${PROXY_URL}/person/${item.id}`
+                                    );
+                                    return pRes.data;
+                                }
+                            );
+
+                            if (!profilePath && personData?.person?.profile_path) {
+                                profilePath = personData.person.profile_path;
+                            }
+
+                            const castList = (personData?.cast || []).filter(
+                                (c) => c.media_type === "movie" || c.media_type === "tv"
+                            );
+                            const crewList = (personData?.crew || []).filter(
+                                (c) => c.media_type === "movie" || c.media_type === "tv"
+                            );
+                            const directorList = crewList.filter((c) => c.job === "Director");
+
+                            const directorCount = new Set(
+                                directorList.map((c) => `${c.media_type}:${c.id}`)
+                            ).size;
+                            const actorCount = new Set(
+                                castList.map((c) => `${c.media_type}:${c.id}`)
+                            ).size;
+                            const crewCount = new Set(
+                                crewList.map((c) => `${c.media_type}:${c.id}`)
+                            ).size;
+
+                            const roleOptions: { role: "director" | "actor" | "crew"; count: number; list: ProxyPersonCredit[] }[] = [
+                                { role: "director", count: directorCount, list: directorList },
+                                { role: "actor", count: actorCount, list: castList },
+                                { role: "crew", count: crewCount, list: crewList },
+                            ];
+
+                            const preferredMatch = roleOptions.find((o) => o.role === preferredRole && o.count > 0);
+                            const fallbackMatch = roleOptions.find((o) => o.count > 0);
+                            const chosen = preferredMatch || fallbackMatch;
+
+                            if (!chosen) {
+                                return null;
+                            }
+
+                            role = chosen.role;
+                            creditCount = chosen.count;
+
+                            if (knownFor.length === 0) {
+                                const seenTitles = new Set<string>();
+                                knownFor = [...chosen.list]
+                                    .sort((a, b) => Number(b.popularity ?? 0) - Number(a.popularity ?? 0))
+                                    .map((c) => c.title || c.name || "")
+                                    .filter((t) => {
+                                        if (!t || seenTitles.has(t)) return false;
+                                        seenTitles.add(t);
+                                        return true;
+                                    })
+                                    .slice(0, 3);
+                            }
+
+                            const hasBio = Boolean(personData?.person?.biography?.trim());
+                            if (!profilePath && !hasBio && knownFor.length === 0) {
+                                return null;
+                            }
+                        } catch {
+                            // If /person/:id fails, keep only people with known movie/TV titles
+                            if (rawKnownFor.length === 0) {
+                                return null;
+                            }
+                        }
+
+                        const roleDepartment =
+                            role === "director"
+                                ? "Directing"
+                                : role === "actor"
+                                  ? "Acting"
+                                  : preferredDepartment;
+
+                        return {
+                            id: item.id,
+                            title: item.name || item.title || "Unknown",
+                            release_date: null,
+                            overview: "",
+                            popularity: Number(item.popularity ?? 0),
+                            media_type: "person",
+                            poster_path: null,
+                            profile_path: profilePath
+                                ? `https://image.tmdb.org/t/p/w185${profilePath}`
+                                : null,
+                            known_for_department: roleDepartment,
+                            role,
+                            known_for: knownFor,
+                            credit_count: creditCount || undefined,
+                        };
+                    })
+                );
+
+                return mapped.filter((entry): entry is NonNullable<typeof entry> => entry !== null);
             }
         );
 
@@ -413,68 +549,12 @@ router.get("/content/:media_type/:id/similar", async (req: Request, res: Respons
     try {
         const cacheLimit = limit <= 40 ? 40 : 60;
         const allSimilar = await cachedFetch(
-            buildCacheKey("similar", { mediaType: media_type, id, bucket: cacheLimit }),
+            buildCacheKey("similar", { mediaType: media_type, id, bucket: cacheLimit, v: 2 }),
             BACKEND_CACHE_TTL.SIMILAR,
             async () => {
-            const pagesNeeded = Math.max(1, Math.ceil(cacheLimit / 20));
-            const seen = new Set<number>([Number(id)]);
-            const items: any[] = [];
-
-            try {
-                const pageResponses = await Promise.all(
-                    Array.from({ length: pagesNeeded }, (_, i) =>
-                        proxyHttp.get(`${PROXY_URL}/${media_type}/${id}/similar`, { params: { page: i + 1 } })
-                    )
-                );
-
-                for (const response of pageResponses) {
-                    for (const item of response.data?.results || []) {
-                        if (!seen.has(item.id)) {
-                            seen.add(item.id);
-                            items.push(item);
-                        }
-                    }
-                }
-            } catch {
-                // Fallback when remote proxy does not yet expose /:media_type/:id/similar
-                const catalogEndpoint = media_type === "movie" ? "films/page/1" : "shows/page/1";
-                const catalogKey = media_type === "movie" ? "movies" : "shows";
-                const [detailsRes, catalogRes] = await Promise.all([
-                    proxyHttp.get(`${PROXY_URL}/${media_type}/${id}`),
-                    proxyHttp.get(`${PROXY_URL}/${catalogEndpoint}`),
-                ]);
-
-                const genreIds = new Set<number>(
-                    (detailsRes.data?.details?.genres || []).map((g: { id: number }) => g.id)
-                );
-                const candidates = (catalogRes.data?.[catalogKey] || [])
-                    .filter((item: any) => !seen.has(item.id))
-                    .map((item: any) => {
-                        const overlap = (item.genre_ids || []).filter((gid: number) => genreIds.has(gid)).length;
-                        return { item, overlap };
-                    })
-                    .sort((a: { item: any; overlap: number }, b: { item: any; overlap: number }) => {
-                        if (b.overlap !== a.overlap) return b.overlap - a.overlap;
-                        return Number(b.item.popularity ?? 0) - Number(a.item.popularity ?? 0);
-                    });
-
-                for (const { item } of candidates) {
-                    if (items.length >= cacheLimit) break;
-                    seen.add(item.id);
-                    items.push(item);
-                }
+                return getHybridSimilarMedia(media_type as "movie" | "tv", String(id), cacheLimit);
             }
-
-            return items.slice(0, cacheLimit).map((item: any) => ({
-                id: item.id,
-                ...(media_type === "movie" ? { title: item.title } : { name: item.name }),
-                release_date: item.release_date || item.first_air_date || null,
-                media_type,
-                poster_path: item.poster_path
-                    ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
-                    : null,
-            }));
-        });
+        );
 
         res.set("Cache-Control", "public, max-age=43200, stale-while-revalidate=86400");
         return res.json(allSimilar.slice(0, limit));
