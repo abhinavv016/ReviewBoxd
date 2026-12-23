@@ -41,9 +41,24 @@ export async function GET(req: NextRequest) {
 
         const payload = await res.json();
         const seasonObj = payload?.Seasons ?? payload;
-        const rawEpisodes = Array.isArray(seasonObj?.episodes) ? seasonObj.episodes : [];
+        const rawEpisodes: unknown[] = Array.isArray(seasonObj?.episodes)
+            ? seasonObj.episodes
+            : [];
 
-        const episodes: TvEpisodeItem[] = rawEpisodes.map((ep: any) => ({
+        interface RawTmdbEpisode {
+            id?: number;
+            episode_number?: number;
+            season_number?: number;
+            name?: string;
+            overview?: string;
+            air_date?: string | null;
+            runtime?: number | null;
+            still_path?: string | null;
+            vote_average?: number;
+            vote_count?: number;
+        }
+
+        const episodes: TvEpisodeItem[] = (rawEpisodes as RawTmdbEpisode[]).map((ep) => ({
             id: Number(ep.id),
             episode_number: Number(ep.episode_number),
             season_number: Number(ep.season_number ?? seasonRaw),

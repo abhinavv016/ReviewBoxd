@@ -208,20 +208,16 @@ export default function EpisodesSection({
     // Episode & Season watch tracking state
     const [watchedKeys, setWatchedKeys] = useState<Set<string>>(() => new Set());
     const [bySeasonWatched, setBySeasonWatched] = useState<Record<number, number>>({});
-    const [totalWatched, setTotalWatched] = useState<number>(0);
     const [togglingEp, setTogglingEp] = useState<number | null>(null);
     const [togglingSeason, setTogglingSeason] = useState<boolean>(false);
 
     const applyWatchSummary = useCallback(
-        (data: { watchedKeys?: string[]; bySeason?: Record<number, number>; totalWatched?: number }) => {
+        (data: { watchedKeys?: string[]; bySeason?: Record<number, number> }) => {
             if (Array.isArray(data.watchedKeys)) {
                 setWatchedKeys(new Set(data.watchedKeys));
             }
             if (data.bySeason && typeof data.bySeason === "object") {
                 setBySeasonWatched(data.bySeason);
-            }
-            if (typeof data.totalWatched === "number") {
-                setTotalWatched(data.totalWatched);
             }
         },
         []
@@ -231,7 +227,6 @@ export default function EpisodesSection({
         if (!session?.user?.id) {
             setWatchedKeys(new Set());
             setBySeasonWatched({});
-            setTotalWatched(0);
             return;
         }
         try {
@@ -322,9 +317,17 @@ export default function EpisodesSection({
         void fetchSeasonReviews(activeSeason);
     }, [activeSeason, orderedSeasons.length, fetchSeasonEpisodes, fetchSeasonReviews]);
 
-    if (orderedSeasons.length === 0) return null;
+    const episodes = useMemo(
+        () => episodesCache[activeSeason] ?? [],
+        [episodesCache, activeSeason]
+    );
+    const todayIso = useMemo(() => getLocalTodayIso(), []);
+    const releasedEpisodes = useMemo(
+        () => episodes.filter((ep) => !isEpisodeUnreleased(ep.air_date, todayIso)),
+        [episodes, todayIso]
+    );
 
-    const episodes = episodesCache[activeSeason] || [];
+    if (orderedSeasons.length === 0) return null;
 
     const getEpisodeReviews = (epNum: number) =>
         reviews.filter((r) => r.episodeNumber === epNum);
@@ -442,7 +445,6 @@ export default function EpisodesSection({
             ...prev,
             [activeSeason]: Math.max(0, (prev[activeSeason] ?? 0) + (prevWatched ? -1 : 1)),
         }));
-        setTotalWatched((prev) => Math.max(0, prev + (prevWatched ? -1 : 1)));
 
         setTogglingEp(epNum);
         try {
@@ -467,12 +469,6 @@ export default function EpisodesSection({
             setTogglingEp(null);
         }
     };
-
-    const todayIso = useMemo(() => getLocalTodayIso(), []);
-    const releasedEpisodes = useMemo(
-        () => episodes.filter((ep) => !isEpisodeUnreleased(ep.air_date, todayIso)),
-        [episodes, todayIso]
-    );
 
     const handleToggleWholeSeason = async (markWatched: boolean) => {
         if (!session) {
