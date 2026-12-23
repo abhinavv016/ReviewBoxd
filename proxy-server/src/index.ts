@@ -142,15 +142,36 @@ function pickRegionalTheatricalDate(details: any, fallbackDate: string | null): 
 }
 
 app.get("/movies/upcoming", async (_req: Request, res: Response) => {
-    const { today } = getTodayAndTomorrow();
+    const { today, tomorrow } = getTodayAndTomorrow();
+    const maxDate = new Date(new Date(`${today}T00:00:00Z`).getTime() + 120 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
     try {
         const upcomingSorted = await cachedTmdbGet(
-            buildCacheKey("upcoming", { mediaType: "movie", date: today }),
+            buildCacheKey("upcoming", { mediaType: "movie", date: today, v: 2 }),
             CACHE_TTL.UPCOMING,
             async () => {
             const [page1, page2] = await Promise.all([
-                tmdbClient.get("/movie/upcoming", { params: { region: "IN", language: "en-US", page: 1 } }),
-                tmdbClient.get("/movie/upcoming", { params: { region: "IN", language: "en-US", page: 2 } }),
+                tmdbClient.get("/discover/movie", {
+                    params: {
+                        "primary_release_date.gte": tomorrow,
+                        "primary_release_date.lte": maxDate,
+                        sort_by: "popularity.desc",
+                        include_adult: false,
+                        language: "en-US",
+                        page: 1,
+                    },
+                }),
+                tmdbClient.get("/discover/movie", {
+                    params: {
+                        "primary_release_date.gte": tomorrow,
+                        "primary_release_date.lte": maxDate,
+                        sort_by: "popularity.desc",
+                        include_adult: false,
+                        language: "en-US",
+                        page: 2,
+                    },
+                }),
             ]);
 
             const combined = [...(page1.data?.results || []), ...(page2.data?.results || [])];
@@ -171,7 +192,11 @@ app.get("/movies/upcoming", async (_req: Request, res: Response) => {
                             params: { append_to_response: "release_dates,watch/providers" },
                         });
                         const details = detailRes.data;
-                        const releaseDate = pickRegionalTheatricalDate(details, movie.release_date || null);
+                        const regionalDate = pickRegionalTheatricalDate(details, movie.release_date || null);
+                        const releaseDate =
+                            regionalDate && regionalDate > today
+                                ? regionalDate
+                                : movie.release_date || null;
                         if (!releaseDate || releaseDate <= today) return null;
 
                         const providerPlace = pickWatchProvider(details?.["watch/providers"]);
@@ -212,8 +237,8 @@ app.get("/movies/upcoming", async (_req: Request, res: Response) => {
 
             return enriched
                 .filter((item): item is NonNullable<typeof item> => Boolean(item && item.release_date && item.release_date > today))
-                .slice(0, 10)
-                .sort((a, b) => a.release_date!.localeCompare(b.release_date!));
+                .sort((a, b) => a.release_date!.localeCompare(b.release_date!))
+                .slice(0, 10);
         });
 
         res.json({ results: upcomingSorted });

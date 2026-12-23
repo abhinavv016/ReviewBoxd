@@ -27,7 +27,7 @@ export default async function GuestHome() {
     const [moviesData, tvData, upcomingMoviesData, upcomingTvData, recentReviewsFull, currentlyWatching] = await Promise.all([
         fetchBackendList<MediaProps>("/movies/popular", { revalidate: 21600, tags: ["tmdb", "tmdb-popular"] }),
         fetchBackendList<MediaProps>("/tv/popular", { revalidate: 21600, tags: ["tmdb", "tmdb-popular"] }),
-        fetchBackendList<UpcomingMediaItem>("/movies/upcoming", { revalidate: 3600, tags: ["tmdb", "tmdb-upcoming"] }),
+        fetchBackendList<UpcomingMediaItem>("/movies/upcoming?v=2", { revalidate: 3600, tags: ["tmdb", "tmdb-upcoming"] }),
         fetchBackendList<UpcomingMediaItem>("/tv/upcoming", { revalidate: 3600, tags: ["tmdb", "tmdb-upcoming"] }),
         getRecentReviews(),
         session?.user?.id ? getCurrentlyWatching(session.user.id) : Promise.resolve([]),

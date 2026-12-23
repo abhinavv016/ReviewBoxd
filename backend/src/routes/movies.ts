@@ -150,8 +150,11 @@ function getLocalToday(): string {
 
 async function fetchUpcomingMedia(mediaType: "movie" | "tv", limit = 10) {
     const today = getLocalToday();
+    const tomorrow = new Date(new Date(`${today}T00:00:00Z`).getTime() + 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
     return cachedFetch(
-        buildCacheKey("upcoming", { date: today, mediaType, limit }),
+        buildCacheKey("upcoming", { date: today, mediaType, limit, v: 2 }),
         BACKEND_CACHE_TTL.UPCOMING,
         async () => {
         const proxyEndpoint = mediaType === "movie" ? "movies/upcoming" : "tv/upcoming";
@@ -208,8 +211,49 @@ async function fetchUpcomingMedia(mediaType: "movie" | "tv", limit = 10) {
         }
 
         if (mediaType === "movie") {
-            const upcomingCandidates = combined
-                .filter((m) => (m.release_date || "") > today)
+            const maxDate = new Date(new Date(`${today}T00:00:00Z`).getTime() + 120 * 24 * 60 * 60 * 1000)
+                .toISOString()
+                .slice(0, 10);
+            let discoverCandidates: any[] = [];
+            try {
+                const [d1, d2] = await Promise.all([
+                    axios.get(`${PROXY_URL}/discover/movie`, {
+                        params: {
+                            "primary_release_date.gte": tomorrow,
+                            "primary_release_date.lte": maxDate,
+                            sort_by: "popularity.desc",
+                            page: 1,
+                        },
+                    }),
+                    axios
+                        .get(`${PROXY_URL}/discover/movie`, {
+                            params: {
+                                "primary_release_date.gte": tomorrow,
+                                "primary_release_date.lte": maxDate,
+                                sort_by: "popularity.desc",
+                                page: 2,
+                            },
+                        })
+                        .catch(() => ({ data: { results: [] } })),
+                ]);
+                const seenD = new Set<number>();
+                discoverCandidates = [...(d1.data?.results || []), ...(d2.data?.results || [])]
+                    .filter((m: any) => {
+                        if (!m?.id || seenD.has(m.id) || !m.poster_path) return false;
+                        seenD.add(m.id);
+                        return (m.release_date || "") > today;
+                    })
+                    .sort((a: any, b: any) => Number(b.popularity ?? 0) - Number(a.popularity ?? 0))
+                    .slice(0, 15);
+            } catch {
+                discoverCandidates = [];
+            }
+
+            const upcomingCandidates = (
+                discoverCandidates.length > 0
+                    ? discoverCandidates
+                    : combined.filter((m) => (m.release_date || "") > today)
+            )
                 .sort((a, b) => String(a.release_date).localeCompare(String(b.release_date)))
                 .slice(0, limit);
 
