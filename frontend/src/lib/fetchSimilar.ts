@@ -18,7 +18,7 @@ export const fetchSimilarMedia = cache(
         revalidateSeconds = 43200
     ): Promise<SimilarMediaItem[]> => {
         return fetchBackendList<SimilarMediaItem>(
-            `/content/${mediaType}/${id}/similar?limit=${limit}`,
+            `/content/${mediaType}/${id}/similar?limit=${limit}&v=2`,
             {
                 revalidate: revalidateSeconds,
                 tags: ["tmdb", "tmdb-similar", `tmdb-similar-${mediaType}-${id}`],
