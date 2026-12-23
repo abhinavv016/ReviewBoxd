@@ -90,6 +90,13 @@ export default function MediaActionCard({ media, initialStatus }: MediaActionCar
             } else {
                 setInWatchlist(false);
             }
+            if (media.media_type === "tv") {
+                window.dispatchEvent(
+                    new CustomEvent("rb:series-watched-updated", {
+                        detail: { mediaId: String(media.id), watched: nextWatched },
+                    })
+                );
+            }
             router.refresh();
         } catch (err) {
             console.error(err);

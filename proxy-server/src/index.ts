@@ -672,6 +672,101 @@ function pickYoutubeTrailerKey(videos: RawVideo[]): string | null {
     return best?.key || null;
 }
 
+interface WatchProviderItem {
+    provider_id: number;
+    provider_name: string;
+    logo_path: string | null;
+}
+
+function normalizeProviders(list: unknown): WatchProviderItem[] {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set<number>();
+    const out: WatchProviderItem[] = [];
+    for (const p of list as { provider_id?: number; provider_name?: string; logo_path?: string | null }[]) {
+        const id = Number(p?.provider_id);
+        if (!Number.isFinite(id) || seen.has(id) || !p?.provider_name) continue;
+        seen.add(id);
+        out.push({
+            provider_id: id,
+            provider_name: String(p.provider_name),
+            logo_path: p.logo_path ?? null,
+        });
+        if (out.length >= 6) break;
+    }
+    return out;
+}
+
+function extractWatchAvailability(
+    mediaType: string,
+    rawDetails: any
+): {
+    region: string | null;
+    link: string | null;
+    streaming: WatchProviderItem[];
+    rent: WatchProviderItem[];
+    isTheatrical: boolean;
+} {
+    const results = rawDetails?.["watch/providers"]?.results || {};
+    const regions = ["IN", "US", "GB"];
+
+    let pickedRegion: string | null = null;
+    let pickedEntry: any = null;
+
+    // Prefer a region that has flatrate streaming options first
+    for (const region of regions) {
+        const entry = results[region];
+        if (entry && Array.isArray(entry.flatrate) && entry.flatrate.length > 0) {
+            pickedRegion = region;
+            pickedEntry = entry;
+            break;
+        }
+    }
+
+    // Fallback to a region with rent/buy options
+    if (!pickedEntry) {
+        for (const region of regions) {
+            const entry = results[region];
+            if (
+                entry &&
+                ((Array.isArray(entry.rent) && entry.rent.length > 0) ||
+                    (Array.isArray(entry.buy) && entry.buy.length > 0))
+            ) {
+                pickedRegion = region;
+                pickedEntry = entry;
+                break;
+            }
+        }
+    }
+
+    const streaming = normalizeProviders(pickedEntry?.flatrate);
+    const rent = normalizeProviders([
+        ...(Array.isArray(pickedEntry?.rent) ? pickedEntry.rent : []),
+        ...(Array.isArray(pickedEntry?.buy) ? pickedEntry.buy : []),
+    ]);
+
+    let isTheatrical = false;
+    if (mediaType === "movie") {
+        const rdResults = Array.isArray(rawDetails?.release_dates?.results)
+            ? rawDetails.release_dates.results
+            : [];
+        const targetRegions = rdResults.filter((r: { iso_3166_1?: string }) =>
+            ["IN", "US", "GB"].includes(r.iso_3166_1 || "")
+        );
+        const searchList = targetRegions.length > 0 ? targetRegions : rdResults;
+        isTheatrical = searchList.some((r: { release_dates?: { type?: number }[] }) =>
+            (r.release_dates || []).some((d) => d.type === 2 || d.type === 3)
+        );
+    }
+
+    return {
+        region: pickedRegion,
+        link: pickedEntry?.link || null,
+        streaming,
+        rent,
+        isTheatrical,
+    };
+}
+
 app.get("/:media_type/:id", async (req: Request, res: Response) => {
     const { media_type, id } = req.params;
     if (!["movie", "tv"].includes(media_type || "")) {
@@ -680,12 +775,16 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
 
     try {
         const data = await cachedTmdbGet(
-            buildCacheKey("detail", { mediaType: media_type, id, v: 4 }),
+            buildCacheKey("detail", { mediaType: media_type, id, v: 5 }),
             CACHE_TTL.DETAILS,
             async () => {
+            const append =
+                media_type === "movie"
+                    ? "videos,keywords,watch/providers,release_dates"
+                    : "videos,keywords,watch/providers";
             const [details, crew] = await Promise.all([
                 tmdbClient.get(`/${media_type}/${id}`, {
-                    params: { append_to_response: "videos,keywords" },
+                    params: { append_to_response: append },
                 }),
                 tmdbClient.get(`/${media_type}/${id}/credits`),
             ]);
@@ -695,6 +794,10 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
                 : [];
             delete rawDetails.videos;
             const trailerKey = pickYoutubeTrailerKey(rawVideos);
+
+            const watchAvailability = extractWatchAvailability(String(media_type), rawDetails);
+            delete rawDetails["watch/providers"];
+            delete rawDetails.release_dates;
 
             const rawKeywordsSource =
                 media_type === "movie"
@@ -719,6 +822,7 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
                 details: rawDetails,
                 trailerKey,
                 keywords,
+                watchAvailability,
                 crew: {
                     id: crew.data?.id,
                     cast: rawCast.slice(0, 100).map((c: { id?: number; name?: string; character?: string; profile_path?: string | null; popularity?: number }) => ({

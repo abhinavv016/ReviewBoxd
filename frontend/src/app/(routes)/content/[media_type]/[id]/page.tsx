@@ -11,6 +11,8 @@ import Tabs from "@/components/contentPage/tabsComp";
 import ContentDetailsCard from "@/components/contentPage/ContentDetailsCard";
 import ReviewsSection from "@/components/contentPage/ReviewsSection";
 import SimilarSection from "@/components/contentPage/SimilarSection";
+import EpisodesSection, { type SeasonSummary } from "@/components/contentPage/EpisodesSection";
+import WhereToWatchBox, { type WatchAvailability } from "@/components/contentPage/WhereToWatchBox";
 import ContentActionPanel from "@/components/activity/ContentActionPanel";
 import { getTmdbImageUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { notFound } from "next/navigation";
@@ -87,14 +89,30 @@ export default async function ContentPage({
     const originalTitle = content.original_title || content.original_name;
     const releaseYear = (content.release_date || content.first_air_date)?.slice(0, 4);
     const trailerKey: string | null = result.data.trailerKey || null;
+    const watchAvailability: WatchAvailability | null =
+        result.data.watchAvailability || null;
     const trailerUrl = trailerKey
         ? `https://www.youtube.com/watch?v=${trailerKey}`
         : `https://www.youtube.com/results?search_query=${encodeURIComponent(
               `${title}${releaseYear ? ` ${releaseYear}` : ""} official trailer`
           )}`;
-    const networks: { id?: number; name: string }[] = Array.isArray(content.networks)
+    const networks: { id?: number; name: string; logo_path?: string | null }[] = Array.isArray(content.networks)
         ? content.networks.filter((n: { name?: string }) => Boolean(n?.name))
         : [];
+    const seasons: SeasonSummary[] =
+        media_type === "tv" && Array.isArray(content.seasons)
+            ? content.seasons
+                  .filter(
+                      (s: { season_number?: number; episode_count?: number }) =>
+                          typeof s?.season_number === "number" && (s?.episode_count ?? 0) > 0
+                  )
+                  .map((s: { season_number: number; name?: string; episode_count: number; air_date?: string | null }) => ({
+                      season_number: s.season_number,
+                      name: s.name || `Season ${s.season_number}`,
+                      episode_count: s.episode_count,
+                      air_date: s.air_date || null,
+                  }))
+            : [];
     const creators: { id?: number; name: string }[] = Array.isArray(content.created_by)
         ? content.created_by.filter((c: { name?: string }) => Boolean(c?.name))
         : [];
@@ -119,7 +137,29 @@ export default async function ContentPage({
         release_date: content.release_date || content.first_air_date || "",
     };
 
-    const infoItems: { label: string; value: string }[] = [
+    const nextEp =
+        media_type === "tv" && content.next_episode_to_air
+            ? (content.next_episode_to_air as {
+                  season_number?: number;
+                  episode_number?: number;
+                  air_date?: string | null;
+                  name?: string | null;
+              })
+            : null;
+    const nextEpisodeLabel = (() => {
+        if (!nextEp || !nextEp.air_date) return null;
+        const formattedAir = formatDate(nextEp.air_date);
+        const code =
+            typeof nextEp.season_number === "number" &&
+            typeof nextEp.episode_number === "number"
+                ? `S${String(nextEp.season_number).padStart(2, "0")}E${String(nextEp.episode_number).padStart(2, "0")}`
+                : null;
+        if (code && formattedAir) return `Next: ${code} · ${formattedAir}`;
+        if (code) return `Next: ${code}`;
+        return formattedAir ? `Next Episode: ${formattedAir}` : null;
+    })();
+
+    const infoItems: { label: string; value: string; subValue?: string | null }[] = [
         ...(media_type === "movie" && formattedReleaseDate
             ? [{ label: "Release Date", value: formattedReleaseDate }]
             : []),
@@ -132,7 +172,9 @@ export default async function ContentPage({
         ...(originalTitle && originalTitle !== title
             ? [{ label: "Original Title", value: originalTitle }]
             : []),
-        ...(content.status ? [{ label: "Status", value: content.status }] : []),
+        ...(content.status
+            ? [{ label: "Status", value: content.status, subValue: nextEpisodeLabel }]
+            : []),
         ...(media_type === "movie" && budget ? [{ label: "Budget", value: budget }] : []),
         ...(media_type === "movie" && revenue ? [{ label: "Box Office", value: revenue }] : []),
         ...(media_type === "tv" && content.number_of_seasons
@@ -202,6 +244,14 @@ export default async function ContentPage({
                             <Play size={14} className="fill-current" />
                             <span>Watch Trailer</span>
                         </a>
+
+                        <WhereToWatchBox
+                            mediaType={media_type}
+                            watchAvailability={watchAvailability}
+                            networks={networks}
+                            status={content.status || null}
+                            releaseDate={content.release_date || content.first_air_date || null}
+                        />
                     </div>
 
                     {/* Middle: Details & Tabs */}
@@ -365,6 +415,11 @@ export default async function ContentPage({
                                             <div className="text-sm font-medium text-[#F5F2EB] mt-0.5">
                                                 {item.value}
                                             </div>
+                                            {item.subValue && (
+                                                <div className="text-xs font-semibold text-[#D4AF37] mt-1">
+                                                    {item.subValue}
+                                                </div>
+                                            )}
                                         </div>
                                     ))}
 
@@ -418,7 +473,12 @@ export default async function ContentPage({
 
                 </div>
 
-                {/* Cast & Crew Tabs (Full width below hero row) */}
+                {/* Episodes & Episode Reviews (Web Series / TV only) */}
+                {media_type === "tv" && seasons.length > 0 && (
+                    <EpisodesSection tvId={String(id)} seasons={seasons} />
+                )}
+
+                {/* Cast & Crew Tabs */}
                 <div className="w-full mt-8">
                     <Tabs
                         mediaType={media_type}

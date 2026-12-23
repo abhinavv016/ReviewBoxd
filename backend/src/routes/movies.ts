@@ -573,12 +573,17 @@ router.get("/content/:media_type/:id", async (req, res) => {
 
     try {
         const data = await cachedFetch(
-            buildCacheKey("content", { mediaType: media_type, id, v: 3 }),
+            buildCacheKey("content", { mediaType: media_type, id, v: 4 }),
             BACKEND_CACHE_TTL.DETAILS,
             async () => {
                 const response = await proxyHttp.get(`${PROXY_URL}/${media_type}/${id}`);
-                const { details, crew, trailerKey } = response.data;
-                return { details, crew, trailerKey: trailerKey ?? null };
+                const { details, crew, trailerKey, watchAvailability } = response.data;
+                return {
+                    details,
+                    crew,
+                    trailerKey: trailerKey ?? null,
+                    watchAvailability: watchAvailability ?? null,
+                };
             }
         );
         res.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=172800");

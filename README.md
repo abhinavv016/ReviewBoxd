@@ -26,12 +26,14 @@
   - **Explore by Genre:** Choose **Both**, **Movies**, or **TV Series** and multi-select 2–5 TMDB genres with AND-intersection discovery and AI curation.
   - **Ask AI Anything:** Natural-language cinema prompts (e.g., *"Recommend me 10 movies similar to Interstellar"*) parsed into structured TMDB discovery/similarity filters, returning verified TMDB records with AI-generated reasons and direct **Watchlist** buttons.
 - **Discovery Homepage:**
+  - **Currently Watching (Auth-Only, Auto-Hidden When Empty):** Appears above Popular Movies whenever you have an in-progress TV series, showing the next unwatched aired episode still/poster, `SxxExx` badge, episode & series name, progress bar, and a quick **Mark Watched** button.
   - **Popular Movies & TV Shows This Week:** 10-card horizontal scrollable rows with a **Top 50** card at the end linking to `/popular/movies` and `/popular/shows`.
   - **Upcoming Movies & Series:** Strictly future releases (`release_date > today`) sorted in ascending chronological order with formatted dates and platform badges (`In Theatres`, `On Netflix`, `On Prime Video`, `On Max`, `On Apple TV+`, `On Disney+`).
-  - **Just Reviewed:** Carousel highlighting recently reviewed titles from the community.
-- **Compact Catalog, Library & Search:** 8-posters-per-row, 40-posters-per-page layouts across `/movies`, `/series`, `/movie/[username]`, `/series/[username]`, and SSR `/watchlist/[username]`, plus multi-search at `/search/[query]`.
+  - **Just Reviewed:** Responsive 1 / 2 / 3-column grid of square review cards showing the poster, title/year, half-star rating, heart indicator, review excerpt, reviewer avatar/username, and date.
+- **Compact Catalog, Library & Search:** 8-posters-per-row, 40-posters-per-page layouts across `/movies`, `/series`, `/movie/[username]`, `/series/[username]`, and SSR `/watchlist/[username]`, plus verified multi-search at `/search/[query]` across **Movies, TV Series, Actors, and Directors** (filter tabs, `w185` portraits, title counts, and automatic filtering of empty profiles).
 - **Rich Movie & Series Detail Pages (`/content/[media_type]/[id]`):**
-  - Displays TMDB ratings, vote counts, runtime / seasons & episodes, status, language, genres, release/air dates, budget & box office revenue, creators, networks, IMDb & official site links, Cast / Crew / Details tabs, and 10 **Similar Movies / TV Shows**.
+  - Displays TMDB ratings, vote counts, runtime / seasons & episodes, status (plus **next episode number & air date** for ongoing series), language, genres, release/air dates, budget & box office revenue, creators, networks, IMDb & official site links, **Where to Watch** box below **Watch Trailer** (OTT/rent/network logos or **In Theatres** badge for movies), Cast / Crew tabs (hides *More Cast/Crew* when `≤ 10` members), and 10 **Hybrid Multi-Signal Similar Movies / TV Shows**.
+  - **Web Series Episode Tracking & Reviews:** Season selector pills with completion progress, per-episode **Watch / Watched** tracking, **Mark Season Watched** bulk toggle, automatic full-series sync when toggling Watch on the main card, `To Be Released` gating for unaired episodes, and expandable `0.5–5.0` half-star episode ratings & community reviews.
   - **Letterboxd-Style Tracking & Half-Star Ratings:**
     - **Watch → Watched** (`#10B981`), **Love → Loved** (`#E11D48`), and **Watchlist → Added** (`#D4AF37`) persisted across reloads.
     - Interactive **0.5–5.0 half-star rating** bar and **"I Watched..."** review modal featuring a **Watched On** calendar date picker to backdate or log past watches directly to your **Diary** (`/diary/[username]`).
@@ -131,13 +133,13 @@ ReviewBoxd/
 ├── docs/
 │   └── images/                   # README banner & live application screenshots
 ├── frontend/                     # Next.js 15 frontend + NextAuth + Prisma API routes (:3000)
-│   ├── prisma/schema.prisma      # User, Media, Watchlist, WatchedMovie, Reviews, ReviewReply + indexes
+│   ├── prisma/schema.prisma      # User, Media, Watchlist, WatchedMovie, Reviews, ReviewReply, ReviewLike, EpisodeReview, EpisodeWatch
 │   └── src/
-│       ├── app/                  # App Router pages (/ask-ai, /settings, /profile, /diary, etc.) & /api routes
-│       ├── components/           # Navbar, PosterCard, HomeClient, AskAiClient, MediaActionCard, CinemaLoader, etc.
+│       ├── app/                  # App Router pages (/ask-ai, /settings, /profile, /diary, /person, etc.) & /api routes
+│       ├── components/           # Navbar, CurrentlyWatching, RecentReviews, EpisodesSection, WhereToWatchBox, AskAiClient, etc.
 │       ├── icons/                # Custom & react-icons wrappers
-│       └── lib/                  # Prisma client, auth, TMDB fetchers & image helpers, Ask AI server utils
-├── backend/                      # Express API server with TTL cache, Gemini AI & recommendation engine (:4000)
+│       └── lib/                  # Prisma client, auth, TMDB fetchers, episodeWatch, currentlyWatching, recentReviews
+├── backend/                      # Express API server with TTL cache, hybrid similarity, Gemini AI (:4000)
 │   ├── .env.example              # Backend environment template (includes GEMINI_API_KEY placeholder)
 │   └── src/
 │       ├── index.ts
@@ -146,7 +148,8 @@ ReviewBoxd/
 │       │   └── recommendations.ts
 │       └── services/
 │           ├── ai.service.ts
-│           └── recommendation.service.ts
+│           ├── recommendation.service.ts
+│           └── similar.service.ts
 └── proxy-server/                 # Cached Express TMDB proxy service (:3001)
     └── src/index.ts
 ```
@@ -229,9 +232,11 @@ npm run build      # Builds backend, proxy-server, and frontend
 | `GET` | `/tv/upcoming` | Upcoming TV series (`> today`, ascending date + platform) |
 | `GET` | `/movies/page/:page` | Paginated movie catalog (40 per page) |
 | `GET` | `/series/page/:page` | Paginated series catalog (40 per page) |
-| `GET` | `/content/:media_type/:id` | Detailed movie/series metadata + cast & crew |
-| `GET` | `/content/:media_type/:id/similar?limit=10\|40` | Similar movies or TV series |
-| `GET` | `/search?q=...` | Multi-search across movies and TV shows |
+| `GET` | `/content/:media_type/:id` | Detailed movie/series metadata, watch availability, trailer key, cast & crew |
+| `GET` | `/content/:media_type/:id/similar?limit=10\|40` | Hybrid multi-signal similar movies or TV series |
+| `GET` | `/content/tv/:id/season/:season` | Cached season episode list & metadata |
+| `GET` | `/person/:id?role=actor\|director\|crew` | Person profile & filmography credits |
+| `GET` | `/search?q=...` | Multi-search across movies, TV series, and verified actors/directors |
 | `GET` | `/posters` | Cached `w342` poster URLs for the background wall |
 | `GET` | `/api/recommendations/genres` | Cached TMDB movie & TV genre lists |
 | `POST` | `/api/recommendations/watch-history` | Gemini-ranked TMDB picks from recent `> 3★` watched seeds |
@@ -244,10 +249,14 @@ npm run build      # Builds backend, proxy-server, and frontend
 | `POST` | `/api/auth/signup` | Register a new account |
 | `GET` | `/api/posters` | Cached proxy route for background wall posters |
 | `PUT` | `/api/profile` | Update user profile details & avatar |
-| `GET/POST` | `/api/watchedMovie` | Toggle watched state & fetch user's watched history |
+| `GET/POST` | `/api/watchedMovie` | Toggle watched state (syncs full episode list for TV series) & fetch history |
 | `POST` | `/api/watchedMovie/like` | Toggle `liked` state on a watched movie/series |
 | `GET/POST` | `/api/watchlist` | Toggle & fetch user's watchlist |
 | `POST` | `/api/review` | Save half-star ratings (`saveRating`) or reviews with `watchedAt` (`saveReview`) |
+| `GET` | `/api/tv/season` | Server-side proxy for cached TV season episodes |
+| `GET/POST/DELETE` | `/api/episode-review` | Fetch, upsert (auto-marks episode watched), and delete episode ratings/reviews |
+| `GET/POST` | `/api/episode-watch` | Track individual episodes, whole seasons, or full series watched |
+| `GET` | `/api/currently-watching` | Next unwatched aired episode for each in-progress TV series |
 | `GET` | `/api/recommendations/watch-history` | Auth-gated Ask AI watch history endpoint |
 | `GET` | `/api/recommendations/genres` | Auth-gated Ask AI genres endpoint |
 | `POST` | `/api/recommendations/genre` | Auth-gated Ask AI multi-genre endpoint |

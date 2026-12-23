@@ -1,4 +1,5 @@
 import { authOptions } from "@/lib/auth";
+import { syncSeriesEpisodeWatches } from "@/lib/episodeWatch";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { NextRequest, NextResponse } from "next/server";
@@ -52,6 +53,10 @@ export async function POST(req: NextRequest) {
                 where: { userId_mediaId: { userId: session.user.id, mediaId: media.id } },
             });
 
+            if (normalizedMediaType === "tv" || media.mediaType === "tv") {
+                await syncSeriesEpisodeWatches(session.user.id, media.id, false);
+            }
+
             return NextResponse.json({ watched: false, removed: true });
         }
         const watchedMovie = await prisma.watchedMovie.create({
@@ -60,6 +65,10 @@ export async function POST(req: NextRequest) {
                 mediaId: media.id,
             },
         });
+
+        if (normalizedMediaType === "tv" || media.mediaType === "tv") {
+            await syncSeriesEpisodeWatches(session.user.id, media.id, true);
+        }
 
         return NextResponse.json({ watched: true, inWatchlist: false, ...watchedMovie });
     } catch (error) {

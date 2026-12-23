@@ -9,6 +9,8 @@ import FetchTvCard from "@/components/homePage/TvCard";
 import { AnimatePresence } from "framer-motion";
 import ViewMoreArrowCard from "./ViewMoreArrowCard";
 import UpcomingCard, { UpcomingMediaItem } from "./UpcomingCard";
+import CurrentlyWatching from "./CurrentlyWatching";
+import type { CurrentlyWatchingItem } from "@/lib/currentlyWatching";
 import HeartIcon from "@/icons/heartIcon";
 import ReviewIcon from "@/icons/reviewIcon";
 import StarIcon from "@/icons/starIcon";
@@ -40,12 +42,14 @@ export default function HomeClient({
     upcomingMovies = [],
     upcomingTv = [],
     username = null,
+    currentlyWatching = [],
 }: {
     movies: MediaProps[];
     tv: MediaProps[];
     upcomingMovies?: UpcomingMediaItem[];
     upcomingTv?: UpcomingMediaItem[];
     username?: string | null;
+    currentlyWatching?: CurrentlyWatchingItem[];
 }) {
     const [isAccount, setIsAccount] = useState(false);
 
@@ -82,6 +86,9 @@ export default function HomeClient({
                     <span>The Social Network for Cinephiles</span>
                     <MovieIcon />
                 </div>
+
+                {/* Currently Watching (hidden automatically when empty) */}
+                <CurrentlyWatching initialItems={currentlyWatching} />
 
                 {/* Popular Movies */}
                 <div className="mt-8 sm:mt-12 text-[#A19B8F] text-xs sm:text-sm font-semibold tracking-wider uppercase">

@@ -7,7 +7,7 @@ interface FetchParams {
 
 const fetchContentDetails = cache(async (media_type: string, id: string) => {
     const backendUrl = (process.env.BACKEND_URL || "http://localhost:4000").replace(/\/+$/, "");
-    const res = await fetch(`${backendUrl}/content/${media_type}/${id}?v=3`, {
+    const res = await fetch(`${backendUrl}/content/${media_type}/${id}?v=4`, {
         next: {
             revalidate: 86400,
             tags: ["tmdb", "tmdb-details", `tmdb-details-${media_type}-${id}`],

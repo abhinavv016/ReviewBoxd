@@ -45,22 +45,24 @@ function Tabs({
                     />
                 ))}
 
-                <Link
-                    href={moreHref}
-                    prefetch={false}
-                    aria-label={moreLabel}
-                    className="group w-[120px] sm:w-[134px] h-[256px] sm:h-[282px] shrink-0 rounded-lg bg-[#14171F]/90 hover:bg-[#1B1F2A] border border-dashed border-[#D4AF37]/40 hover:border-[#D4AF37] flex flex-col items-center justify-center gap-2.5 p-3 text-center transition-all duration-200 cursor-pointer"
-                >
-                    <span className="w-10 h-10 rounded-full border border-[#D4AF37]/50 bg-[#D4AF37]/10 flex items-center justify-center text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-[#0A0B0F] transition-colors">
-                        <ArrowRight size={18} />
-                    </span>
-                    <span className="text-xs sm:text-sm font-semibold text-[#F5F2EB] group-hover:text-[#D4AF37] transition-colors">
-                        {moreLabel}
-                    </span>
-                    <span className="text-[11px] text-[#A19B8F]">
-                        {items.length} total
-                    </span>
-                </Link>
+                {items.length > MAX_SLIDER_CARDS && (
+                    <Link
+                        href={moreHref}
+                        prefetch={false}
+                        aria-label={moreLabel}
+                        className="group w-[120px] sm:w-[134px] h-[256px] sm:h-[282px] shrink-0 rounded-lg bg-[#14171F]/90 hover:bg-[#1B1F2A] border border-dashed border-[#D4AF37]/40 hover:border-[#D4AF37] flex flex-col items-center justify-center gap-2.5 p-3 text-center transition-all duration-200 cursor-pointer"
+                    >
+                        <span className="w-10 h-10 rounded-full border border-[#D4AF37]/50 bg-[#D4AF37]/10 flex items-center justify-center text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-[#0A0B0F] transition-colors">
+                            <ArrowRight size={18} />
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold text-[#F5F2EB] group-hover:text-[#D4AF37] transition-colors">
+                            {moreLabel}
+                        </span>
+                        <span className="text-[11px] text-[#A19B8F]">
+                            {items.length} total
+                        </span>
+                    </Link>
+                )}
             </div>
         );
     };

@@ -1,5 +1,6 @@
 import HomeClient from "../homePage/HomeClient";
 import { getRecentReviews } from "@/lib/recentReviews";
+import { getCurrentlyWatching } from "@/lib/currentlyWatching";
 import { fetchBackendList } from "@/lib/backendClient";
 import RecentReviews from "../homePage/RecentReviews";
 import { getServerSession } from "next-auth";
@@ -22,13 +23,14 @@ export default async function GuestHome() {
         month: "2-digit",
         day: "2-digit",
     }).format(new Date());
-    const [session, moviesData, tvData, upcomingMoviesData, upcomingTvData, recentReviewsFull] = await Promise.all([
-        getServerSession(authOptions),
+    const session = await getServerSession(authOptions);
+    const [moviesData, tvData, upcomingMoviesData, upcomingTvData, recentReviewsFull, currentlyWatching] = await Promise.all([
         fetchBackendList<MediaProps>("/movies/popular", { revalidate: 21600, tags: ["tmdb", "tmdb-popular"] }),
         fetchBackendList<MediaProps>("/tv/popular", { revalidate: 21600, tags: ["tmdb", "tmdb-popular"] }),
         fetchBackendList<UpcomingMediaItem>("/movies/upcoming", { revalidate: 3600, tags: ["tmdb", "tmdb-upcoming"] }),
         fetchBackendList<UpcomingMediaItem>("/tv/upcoming", { revalidate: 3600, tags: ["tmdb", "tmdb-upcoming"] }),
         getRecentReviews(),
+        session?.user?.id ? getCurrentlyWatching(session.user.id) : Promise.resolve([]),
     ]);
 
     const movies = moviesData.slice(0, 10);
@@ -43,12 +45,7 @@ export default async function GuestHome() {
         .slice(0, 10);
     const username = session?.user?.username || session?.user?.email?.split("@")[0] || null;
 
-    const recentReviewsSubset = recentReviewsFull.slice(0, 5).map((review) => ({
-        id: review.media.id.toString(),
-        title: review.media.title,
-        posterPath: review.media.posterPath,
-        mediaType: review.media.mediaType,
-    }));
+    const recentReviewsSubset = recentReviewsFull.slice(0, 6);
     return (
         <div className="flex justify-center">
             <div className="w-full max-w-[1440px]">
@@ -59,6 +56,7 @@ export default async function GuestHome() {
                     upcomingMovies={upcomingMovies}
                     upcomingTv={upcomingTv}
                     username={username}
+                    currentlyWatching={currentlyWatching}
                 />
                 <RecentReviews recentReviews={recentReviewsSubset} isLoggedIn={Boolean(session?.user)} />
             </div>
