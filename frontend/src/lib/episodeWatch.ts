@@ -33,6 +33,21 @@ export async function getEpisodeWatchSummary(
 interface SeasonMeta {
     season_number: number;
     episode_count: number;
+    air_date?: string | null;
+}
+
+interface RawSeasonEpisode {
+    episode_number?: number;
+    air_date?: string | null;
+}
+
+function getLocalTodayIso(): string {
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(new Date());
 }
 
 export async function syncSeriesEpisodeWatches(
@@ -50,10 +65,11 @@ export async function syncSeriesEpisodeWatches(
         return;
     }
 
+    const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
+    const todayIso = getLocalTodayIso();
     let seasons: SeasonMeta[] = Array.isArray(providedSeasons) ? providedSeasons : [];
 
     if (seasons.length === 0) {
-        const backendUrl = process.env.BACKEND_URL || "http://localhost:4000";
         try {
             const res = await fetch(`${backendUrl}/content/tv/${encodeURIComponent(tvKey)}`, {
                 next: { revalidate: 86400 },
@@ -71,10 +87,17 @@ export async function syncSeriesEpisodeWatches(
                                 typeof s?.episode_count === "number" &&
                                 s.episode_count > 0
                         )
-                        .map((s: { season_number: number; episode_count: number }) => ({
-                            season_number: s.season_number,
-                            episode_count: s.episode_count,
-                        }));
+                        .map(
+                            (s: {
+                                season_number: number;
+                                episode_count: number;
+                                air_date?: string | null;
+                            }) => ({
+                                season_number: s.season_number,
+                                episode_count: s.episode_count,
+                                air_date: s.air_date ?? null,
+                            })
+                        );
                 }
             }
         } catch {
@@ -82,26 +105,52 @@ export async function syncSeriesEpisodeWatches(
         }
     }
 
-    const entries: {
-        userId: string;
-        tvId: string;
-        seasonNumber: number;
-        episodeNumber: number;
-    }[] = [];
+    // Fetch each season's episodes so only ALREADY-RELEASED episodes are marked watched
+    const candidateSeasons = seasons.filter(
+        (s) =>
+            Number.isInteger(s.season_number) &&
+            s.season_number >= 0 &&
+            (!s.air_date || s.air_date <= todayIso)
+    );
 
-    for (const s of seasons) {
-        if (!Number.isInteger(s.season_number) || s.season_number < 0) continue;
-        const count = Math.min(Math.max(0, Math.floor(s.episode_count || 0)), 500);
-        for (let ep = 1; ep <= count; ep++) {
-            entries.push({
-                userId,
-                tvId: tvKey,
-                seasonNumber: s.season_number,
-                episodeNumber: ep,
-            });
-        }
-    }
+    const perSeasonEntries = await Promise.all(
+        candidateSeasons.map(async (s) => {
+            try {
+                const seasonRes = await fetch(
+                    `${backendUrl}/content/tv/${encodeURIComponent(tvKey)}/season/${s.season_number}`,
+                    {
+                        next: { revalidate: 86400, tags: ["tmdb", "tmdb-season"] },
+                        signal: AbortSignal.timeout(10000),
+                    }
+                );
+                if (!seasonRes.ok) return [];
+                const payload = await seasonRes.json();
+                const rawEpisodes: RawSeasonEpisode[] =
+                    payload?.Seasons?.episodes ?? payload?.episodes ?? [];
 
+                return rawEpisodes
+                    .filter(
+                        (ep) =>
+                            typeof ep.episode_number === "number" &&
+                            Number.isInteger(ep.episode_number) &&
+                            ep.episode_number >= 1 &&
+                            typeof ep.air_date === "string" &&
+                            ep.air_date.length > 0 &&
+                            ep.air_date <= todayIso
+                    )
+                    .map((ep) => ({
+                        userId,
+                        tvId: tvKey,
+                        seasonNumber: s.season_number,
+                        episodeNumber: ep.episode_number!,
+                    }));
+            } catch {
+                return [];
+            }
+        })
+    );
+
+    const entries = perSeasonEntries.flat();
     if (entries.length === 0) return;
 
     // Insert in chunks to stay comfortably under query parameter limits

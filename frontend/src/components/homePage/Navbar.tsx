@@ -183,6 +183,20 @@ export default function Navbar() {
                                     >
                                         Watchlist
                                     </Link>
+                                    <Link
+                                        href="/franchises"
+                                        onClick={closeMobileMenu}
+                                        className="px-3 py-2 rounded-md hover:bg-white/10 transition-colors"
+                                    >
+                                        Franchises
+                                    </Link>
+                                    <Link
+                                        href="/calendar"
+                                        onClick={closeMobileMenu}
+                                        className="px-3 py-2 rounded-md hover:bg-white/10 transition-colors"
+                                    >
+                                        Watch Calendar
+                                    </Link>
 
                                     <button
                                         type="button"

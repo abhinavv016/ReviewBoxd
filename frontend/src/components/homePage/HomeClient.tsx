@@ -87,7 +87,7 @@ export default function HomeClient({
                     <MovieIcon />
                 </div>
 
-                {/* Currently Watching (hidden automatically when empty) */}
+                {/* Currently Watching (released & upcoming episodes, hidden when empty) */}
                 <CurrentlyWatching initialItems={currentlyWatching} />
 
                 {/* Popular Movies */}

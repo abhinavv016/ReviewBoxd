@@ -26,6 +26,8 @@ export default function Activity({ variant = "compact", profileUsername }: Activ
         { label: "Diary", href: `/diary/${username}` },
         { label: "Reviews", href: `/reviews/${username}` },
         { label: "Watchlist", href: `/watchlist/${username}` },
+        { label: "Franchises", href: "/franchises" },
+        { label: "Calendar", href: "/calendar" },
     ];
 
     return (
