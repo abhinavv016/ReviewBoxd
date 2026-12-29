@@ -617,15 +617,16 @@ router.get("/content/:media_type/:id", async (req, res) => {
 
     try {
         const data = await cachedFetch(
-            buildCacheKey("content", { mediaType: media_type, id, v: 4 }),
+            buildCacheKey("content", { mediaType: media_type, id, v: 5 }),
             BACKEND_CACHE_TTL.DETAILS,
             async () => {
                 const response = await proxyHttp.get(`${PROXY_URL}/${media_type}/${id}`);
-                const { details, crew, trailerKey, watchAvailability } = response.data;
+                const { details, crew, trailerKey, logoPath, watchAvailability } = response.data;
                 return {
                     details,
                     crew,
                     trailerKey: trailerKey ?? null,
+                    logoPath: logoPath ?? null,
                     watchAvailability: watchAvailability ?? null,
                 };
             }

@@ -792,6 +792,59 @@ function extractWatchAvailability(
     };
 }
 
+interface RawLogo {
+    file_path?: string | null;
+    iso_639_1?: string | null;
+    vote_average?: number;
+    vote_count?: number;
+    width?: number;
+    height?: number;
+    aspect_ratio?: number;
+}
+
+function pickTitleLogo(logos: RawLogo[], originalLanguage?: string | null): string | null {
+    const valid = logos.filter(
+        (l): l is RawLogo & { file_path: string } =>
+            typeof l?.file_path === "string" && l.file_path.trim().length > 0
+    );
+    if (valid.length === 0) return null;
+
+    const getLangRank = (lang?: string | null): number => {
+        if (lang === "en") return 0;
+        if (originalLanguage && lang === originalLanguage) return 1;
+        if (lang === null || lang === undefined || lang === "") return 2;
+        return 3;
+    };
+
+    const scoreLogo = (l: RawLogo & { file_path: string }) => {
+        const lower = l.file_path.toLowerCase();
+        const formatRank = lower.endsWith(".png") ? 0 : lower.endsWith(".svg") ? 1 : 2;
+        const votes = Number(l.vote_count ?? 0);
+        const avg = Number(l.vote_average ?? 0);
+        const aspect = Number(l.aspect_ratio ?? (l.height ? (l.width ?? 0) / l.height : 0));
+        const aspectPenalty = aspect >= 1.2 && aspect <= 6 ? 0 : 1;
+        return {
+            langRank: getLangRank(l.iso_639_1),
+            formatRank,
+            aspectPenalty,
+            weightedVote: avg * Math.log10(votes + 10) + Math.min(votes, 20) * 0.1,
+            width: Number(l.width ?? 0),
+        };
+    };
+
+    const sorted = [...valid].sort((a, b) => {
+        const sa = scoreLogo(a);
+        const sb = scoreLogo(b);
+        if (sa.langRank !== sb.langRank) return sa.langRank - sb.langRank;
+        if (sa.formatRank !== sb.formatRank) return sa.formatRank - sb.formatRank;
+        if (sa.aspectPenalty !== sb.aspectPenalty) return sa.aspectPenalty - sb.aspectPenalty;
+        if (sb.weightedVote !== sa.weightedVote) return sb.weightedVote - sa.weightedVote;
+        return sb.width - sa.width;
+    });
+
+    return sorted[0]?.file_path ?? null;
+}
+
 app.get("/:media_type/:id", async (req: Request, res: Response) => {
     const { media_type, id } = req.params;
     if (!["movie", "tv"].includes(media_type || "")) {
@@ -800,16 +853,19 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
 
     try {
         const data = await cachedTmdbGet(
-            buildCacheKey("detail", { mediaType: media_type, id, v: 5 }),
+            buildCacheKey("detail", { mediaType: media_type, id, v: 6 }),
             CACHE_TTL.DETAILS,
             async () => {
             const append =
                 media_type === "movie"
-                    ? "videos,keywords,watch/providers,release_dates"
-                    : "videos,keywords,watch/providers";
+                    ? "videos,keywords,watch/providers,release_dates,images"
+                    : "videos,keywords,watch/providers,images";
             const [details, crew] = await Promise.all([
                 tmdbClient.get(`/${media_type}/${id}`, {
-                    params: { append_to_response: append },
+                    params: {
+                        append_to_response: append,
+                        include_image_language: "en,hi,ja,ko,fr,es,de,it,zh,ta,te,ml,pt,ru,tr,null",
+                    },
                 }),
                 tmdbClient.get(`/${media_type}/${id}/credits`),
             ]);
@@ -819,6 +875,12 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
                 : [];
             delete rawDetails.videos;
             const trailerKey = pickYoutubeTrailerKey(rawVideos);
+
+            const rawLogos: RawLogo[] = Array.isArray(rawDetails.images?.logos)
+                ? rawDetails.images.logos
+                : [];
+            const logoPath = pickTitleLogo(rawLogos, rawDetails.original_language ?? null);
+            delete rawDetails.images;
 
             const watchAvailability = extractWatchAvailability(String(media_type), rawDetails);
             delete rawDetails["watch/providers"];
@@ -846,6 +908,7 @@ app.get("/:media_type/:id", async (req: Request, res: Response) => {
             return {
                 details: rawDetails,
                 trailerKey,
+                logoPath,
                 keywords,
                 watchAvailability,
                 crew: {
@@ -974,6 +1037,10 @@ app.get("/shows/page/:page", (req: Request, res: Response) =>
 
 
 // ---------------- Start Server ---------------- //
-app.listen(PORT, () => {
+app.listen(PORT, (err?: Error) => {
+    if (err) {
+        console.error(`Failed to start proxy server on port ${PORT}:`, err.message);
+        process.exit(1);
+    }
     console.log(`Server running at http://localhost:${PORT}`);
 });

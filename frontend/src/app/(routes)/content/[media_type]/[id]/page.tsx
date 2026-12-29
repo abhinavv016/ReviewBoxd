@@ -13,6 +13,7 @@ import ReviewsSection from "@/components/contentPage/ReviewsSection";
 import SimilarSection from "@/components/contentPage/SimilarSection";
 import EpisodesSection, { type SeasonSummary } from "@/components/contentPage/EpisodesSection";
 import WhereToWatchBox, { type WatchAvailability } from "@/components/contentPage/WhereToWatchBox";
+import ContentTitleLogo from "@/components/contentPage/ContentTitleLogo";
 import ContentActionPanel from "@/components/activity/ContentActionPanel";
 import { getTmdbImageUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { notFound } from "next/navigation";
@@ -84,6 +85,7 @@ export default async function ContentPage({
     const originalTitle = content.original_title || content.original_name;
     const releaseYear = (content.release_date || content.first_air_date)?.slice(0, 4);
     const trailerKey: string | null = result.data.trailerKey || null;
+    const logoPath: string | null = result.data.logoPath || null;
     const watchAvailability: WatchAvailability | null =
         result.data.watchAvailability || null;
     const trailerUrl = trailerKey
@@ -278,9 +280,7 @@ export default async function ContentPage({
                     {/* Middle: Details & Tabs */}
                     <div className="flex-1 min-w-0 w-full">
                         <div className="flex flex-col">
-                            <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-tight text-[#F5F2EB] leading-tight">
-                                {title}
-                            </h1>
+                            <ContentTitleLogo title={title} logoPath={logoPath} />
 
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:text-base text-[#A19B8F] mt-2">
                                 {releaseYear && <span className="font-semibold text-[#D4AF37]">{releaseYear}</span>}

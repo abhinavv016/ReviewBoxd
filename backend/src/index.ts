@@ -37,7 +37,11 @@ app.use("/api/recommendations", recommendationsRouter);
 app.use("/", moviesRouter);
 
 const PORT = process.env.PORT || process.env.PORT_BACKEND || 4000;
-app.listen(PORT, () => {
+app.listen(PORT, (err?: Error) => {
+  if (err) {
+    console.error(`Failed to start backend server on port ${PORT}:`, err.message);
+    process.exit(1);
+  }
   console.log(`✅ Server running at http://localhost:${PORT}`);
   warmCache();
 });
