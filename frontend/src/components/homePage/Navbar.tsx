@@ -9,6 +9,11 @@ import SignInTrigger from "@/components/trigger/SigninTrigger";
 import SearchBar from "@/components/search/searchBar";
 import UserDetails from "../profileDropdown/userDetails";
 import { CinemaInlinePulse } from "../ui/CinemaLoader";
+import {
+    NavbarThemeLogoAccent,
+    NavbarWinterLights,
+    useSiteTheme,
+} from "../theme/WinterEffects";
 import { usePathname } from "next/navigation";
 import { Menu, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -18,6 +23,7 @@ export default function Navbar() {
     const { data: session, status } = useSession();
     const [mobileOpen, setMobileOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
+    const siteTheme = useSiteTheme();
 
     const closeMobileMenu = () => setMobileOpen(false);
 
@@ -50,15 +56,18 @@ export default function Navbar() {
                     className="inline-flex items-center gap-2 sm:gap-2.5 font-bold text-2xl sm:text-3xl md:text-4xl text-[#F5F2EB] tracking-tight hover:text-[#D4AF37] transition-colors"
                     onClick={closeMobileMenu}
                 >
-                    <Image
-                        src="/logo.svg"
-                        alt="Reviewboxd logo"
-                        width={36}
-                        height={36}
-                        priority
-                        unoptimized
-                        className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 shrink-0 rounded-lg shadow-[0_2px_10px_rgba(212,175,55,0.25)]"
-                    />
+                    <span className="relative inline-flex shrink-0">
+                        <Image
+                            src="/logo.svg"
+                            alt="Reviewboxd logo"
+                            width={36}
+                            height={36}
+                            priority
+                            unoptimized
+                            className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 shrink-0 rounded-lg shadow-[0_2px_10px_rgba(212,175,55,0.25)]"
+                        />
+                        <NavbarThemeLogoAccent theme={siteTheme} />
+                    </span>
                     <span>
                         Review<span className="text-[#D4AF37]">boxd</span>
                     </span>
@@ -254,6 +263,8 @@ export default function Navbar() {
                     </motion.div>
                 )}
             </AnimatePresence>
+            {/* Ambient seasonal lights / icicles / trim along navbar edge */}
+            {siteTheme !== "default" && <NavbarWinterLights theme={siteTheme} />}
         </header>
     );
 }

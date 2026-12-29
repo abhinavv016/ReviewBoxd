@@ -174,6 +174,242 @@
   animation: cinemaPip 0.95s ease-in-out infinite;
 }
 
+@keyframes winterTwinkle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.winter-bulb {
+  animation: winterTwinkle 2.2s ease-in-out infinite;
+}
+
+@keyframes winterAuroraShift {
+  0%, 100% {
+    opacity: 0.6;
+    transform: translateX(-3%) scaleY(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateX(3%) scaleY(1.06);
+  }
+}
+
+.winter-aurora {
+  background:
+    radial-gradient(ellipse 65% 70% at 18% 0%, rgba(56, 189, 248, 0.16), transparent 65%),
+    radial-gradient(ellipse 55% 65% at 82% 5%, rgba(165, 243, 252, 0.12), transparent 65%),
+    radial-gradient(ellipse 45% 50% at 50% 0%, rgba(196, 181, 253, 0.08), transparent 60%);
+  animation: winterAuroraShift 12s ease-in-out infinite;
+}
+
+@keyframes winterComet {
+  0%, 82% {
+    opacity: 0;
+    transform: translate(-15vw, -10px) rotate(16deg);
+  }
+  84% {
+    opacity: 0.9;
+  }
+  92% {
+    opacity: 0;
+    transform: translate(115vw, 130px) rotate(16deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(115vw, 130px) rotate(16deg);
+  }
+}
+
+.winter-comet {
+  animation: winterComet 18s ease-in-out infinite;
+}
+
+/* Subtle theme atmosphere tinting only when a custom theme is active */
+html[data-rb-theme="winter"] body {
+  background-color: #070B14;
+}
+html[data-rb-theme="winter"] ::selection {
+  background-color: rgba(125, 211, 252, 0.35);
+  color: #F8FAFC;
+}
+
+html[data-rb-theme="autumn"] body {
+  background-color: #0E0A07;
+}
+html[data-rb-theme="autumn"] ::selection {
+  background-color: rgba(249, 115, 22, 0.35);
+  color: #FFF7ED;
+}
+
+@keyframes autumnSunbeam {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleX(1.06);
+  }
+}
+
+.autumn-sunbeam {
+  background:
+    radial-gradient(ellipse 65% 75% at 22% 0%, rgba(249, 115, 22, 0.16), transparent 68%),
+    radial-gradient(ellipse 55% 65% at 78% 0%, rgba(245, 158, 11, 0.14), transparent 65%),
+    radial-gradient(ellipse 40% 50% at 50% 0%, rgba(220, 38, 38, 0.08), transparent 60%);
+  animation: autumnSunbeam 11s ease-in-out infinite;
+}
+
+@keyframes autumnSteam {
+  0%, 100% {
+    opacity: 0.35;
+    transform: translateY(1px);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateY(-2.5px);
+  }
+}
+
+.autumn-steam {
+  animation: autumnSteam 2.8s ease-in-out infinite;
+}
+
+html[data-rb-theme="sakura"] body {
+  background-color: #0F0A10;
+}
+html[data-rb-theme="sakura"] ::selection {
+  background-color: rgba(244, 114, 182, 0.35);
+  color: #FDF2F8;
+}
+
+@keyframes sakuraGlow {
+  0%, 100% {
+    opacity: 0.6;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(6px);
+  }
+}
+
+.sakura-glow {
+  background:
+    radial-gradient(ellipse 60% 70% at 20% 0%, rgba(244, 114, 182, 0.16), transparent 68%),
+    radial-gradient(ellipse 55% 65% at 82% 5%, rgba(251, 207, 232, 0.14), transparent 65%),
+    radial-gradient(ellipse 40% 45% at 50% 0%, rgba(216, 180, 254, 0.1), transparent 60%);
+  animation: sakuraGlow 11s ease-in-out infinite;
+}
+
+html[data-rb-theme="halloween"] body {
+  background-color: #08040C;
+}
+html[data-rb-theme="halloween"] ::selection {
+  background-color: rgba(220, 38, 38, 0.45);
+  color: #FEF2F2;
+}
+
+@keyframes halloweenCandle {
+  0%, 100% {
+    opacity: 0.78;
+    filter: brightness(0.95);
+  }
+  25% {
+    opacity: 1;
+    filter: brightness(1.22);
+  }
+  48% {
+    opacity: 0.65;
+    filter: brightness(0.85);
+  }
+  72% {
+    opacity: 0.98;
+    filter: brightness(1.18);
+  }
+}
+
+.halloween-candle {
+  animation: halloweenCandle 2.6s ease-in-out infinite;
+}
+
+@keyframes halloweenFlicker {
+  0%, 84%, 100% {
+    opacity: 0;
+  }
+  85% {
+    opacity: 0.25;
+  }
+  86% {
+    opacity: 0.05;
+  }
+  87% {
+    opacity: 0.35;
+  }
+  89% {
+    opacity: 0;
+  }
+}
+
+.halloween-flicker {
+  animation: halloweenFlicker 11s ease-in-out infinite;
+}
+
+@keyframes halloweenFogDrift {
+  0%, 100% {
+    opacity: 0.55;
+    transform: translateX(-2%);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateX(2%);
+  }
+}
+
+.halloween-fog {
+  background:
+    radial-gradient(ellipse 60% 100% at 15% 100%, rgba(127, 29, 29, 0.38), transparent 70%),
+    radial-gradient(ellipse 60% 100% at 85% 100%, rgba(88, 28, 135, 0.36), transparent 70%),
+    linear-gradient(to top, rgba(15, 5, 20, 0.65), transparent);
+  animation: halloweenFogDrift 9s ease-in-out infinite;
+}
+
+html[data-rb-theme="monsoon"] body {
+  background-color: #070C11;
+}
+html[data-rb-theme="monsoon"] ::selection {
+  background-color: rgba(45, 212, 191, 0.32);
+  color: #F0FDFA;
+}
+
+@keyframes monsoonLightning {
+  0%, 91%, 100% {
+    opacity: 0;
+  }
+  92% {
+    opacity: 0.12;
+  }
+  93% {
+    opacity: 0.03;
+  }
+  94% {
+    opacity: 0.18;
+  }
+  96% {
+    opacity: 0;
+  }
+}
+
+.monsoon-flash {
+  animation: monsoonLightning 14s ease-in-out infinite;
+}
+
 @utility no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
