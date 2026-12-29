@@ -2,12 +2,7 @@ import { notFound } from "next/navigation";
 import PersonFilmographyClient from "@/components/person/PersonFilmographyClient";
 import { fetchPersonFilmography, type PersonRole } from "@/lib/fetchPerson";
 
-export const revalidate = 43200;
-export const dynamicParams = true;
-
-export function generateStaticParams() {
-    return [];
-}
+export const dynamic = "force-dynamic";
 
 const VALID_ROLES = new Set<PersonRole>(["director", "actor", "crew"]);
 

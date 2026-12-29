@@ -17,12 +17,7 @@ import ContentActionPanel from "@/components/activity/ContentActionPanel";
 import { getTmdbImageUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 import { notFound } from "next/navigation";
 
-export const revalidate = 3600;
-export const dynamicParams = true;
-
-export function generateStaticParams() {
-    return [];
-}
+export const dynamic = "force-dynamic";
 
 function formatRuntime(minutes?: number | null): string | null {
     if (!minutes || minutes <= 0) return null;

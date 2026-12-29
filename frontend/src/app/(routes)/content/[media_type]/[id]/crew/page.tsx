@@ -3,12 +3,7 @@ import Crew from "@/components/contentPage/crewComp";
 import CreditsGridPage from "@/components/contentPage/CreditsGridPage";
 import fetchComp from "@/lib/fetchDetails";
 
-export const revalidate = 43200;
-export const dynamicParams = true;
-
-export function generateStaticParams() {
-    return [];
-}
+export const dynamic = "force-dynamic";
 
 export default async function CrewPage({
     params,

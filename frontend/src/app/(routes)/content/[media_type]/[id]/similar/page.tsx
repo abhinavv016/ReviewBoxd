@@ -3,12 +3,7 @@ import fetchComp from "@/lib/fetchDetails";
 import { fetchSimilarMedia } from "@/lib/fetchSimilar";
 import { notFound } from "next/navigation";
 
-export const revalidate = 43200;
-export const dynamicParams = true;
-
-export function generateStaticParams() {
-    return [];
-}
+export const dynamic = "force-dynamic";
 
 export default async function SimilarContentPage({
     params,

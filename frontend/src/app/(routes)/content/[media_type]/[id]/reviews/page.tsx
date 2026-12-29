@@ -7,12 +7,7 @@ import fetchComp from "@/lib/fetchDetails";
 import { getReviewsForMedia } from "@/lib/fetchReviews";
 import { getTmdbImageUrl, POSTER_BLUR_DATA_URL } from "@/lib/tmdbImage";
 
-export const revalidate = 3600;
-export const dynamicParams = true;
-
-export function generateStaticParams() {
-    return [];
-}
+export const dynamic = "force-dynamic";
 
 export default async function ContentReviewsPage({
     params,

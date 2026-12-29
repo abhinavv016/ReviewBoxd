@@ -10,6 +10,8 @@ import Navbar from "@/components/homePage/Navbar";
 import RouteProgressBar from "@/components/ui/RouteProgressBar";
 import { WinterSnowfall } from "@/components/theme/WinterEffects";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Reviewboxd - Track, Rate & Discover Cinema",
   description:
@@ -21,7 +23,12 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const session = await getServerSession(authOptions);
+  let session = null;
+  try {
+    session = await getServerSession(authOptions);
+  } catch {
+    session = null;
+  }
 
   return (
     <html lang="en" suppressHydrationWarning>
