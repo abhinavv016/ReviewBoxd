@@ -193,25 +193,51 @@ export default async function ContentPage({
 
     return (
         <div className="relative w-full min-h-screen bg-[#0A0B0F] text-[#F5F2EB] overflow-x-clip pb-16">
-            {/* Backdrop Banner */}
-            <div className="absolute inset-0 z-0 h-[380px] sm:h-[460px] md:h-[550px] overflow-hidden">
-                {content.backdrop_path && (
-                    <Image
-                        src={getTmdbImageUrl(content.backdrop_path, "w1280") || ""}
-                        alt=""
-                        fill
-                        priority
-                        sizes="100vw"
-                        className="object-cover object-center opacity-40"
+            {/* Letterboxd-style Full-Bleed Backdrop Banner */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[440px] sm:h-[540px] md:h-[640px] overflow-hidden bg-[#0A0B0F]">
+                <div className="relative w-full max-w-[1440px] h-full mx-auto">
+                    {content.backdrop_path && (
+                        <Image
+                            src={getTmdbImageUrl(content.backdrop_path, "w1280") || ""}
+                            alt=""
+                            fill
+                            priority
+                            sizes="100vw"
+                            className="object-cover object-top"
+                        />
+                    )}
+
+                    {/* Left & right soft edge vignette into obsidian */}
+                    <div
+                        className="absolute inset-0"
+                        style={{
+                            background:
+                                "linear-gradient(to right, #0A0B0F 0%, rgba(10,11,15,0.75) 8%, rgba(10,11,15,0.22) 20%, rgba(10,11,15,0) 34%, rgba(10,11,15,0) 66%, rgba(10,11,15,0.22) 80%, rgba(10,11,15,0.75) 92%, #0A0B0F 100%)",
+                        }}
                     />
-                )}
-                {/* Gradient Masks */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0A0B0F] via-[#0A0B0F]/65 to-[#0A0B0F]/35" />
-                <div className="absolute inset-0 bg-gradient-to-r from-[#0A0B0F]/85 via-transparent to-[#0A0B0F]/85" />
+
+                    {/* Subtle top scrim so floating navbar links stay crisp */}
+                    <div
+                        className="absolute inset-0"
+                        style={{
+                            background:
+                                "linear-gradient(to bottom, rgba(10,11,15,0.68) 0%, rgba(10,11,15,0.18) 20%, rgba(10,11,15,0) 38%)",
+                        }}
+                    />
+
+                    {/* Smooth bottom fade into page canvas */}
+                    <div
+                        className="absolute inset-0"
+                        style={{
+                            background:
+                                "linear-gradient(to top, #0A0B0F 0%, rgba(10,11,15,0.92) 12%, rgba(10,11,15,0.48) 28%, rgba(10,11,15,0) 54%)",
+                        }}
+                    />
+                </div>
             </div>
 
-            {/* Content Container */}
-            <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-20 sm:pt-28 md:pt-36">
+            {/* Content Container — pushed lower so backdrop & subjects shine above the title */}
+            <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-[280px] sm:pt-[360px] md:pt-[440px]">
                 <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
                     
                     {/* Left: Poster & Trailer */}

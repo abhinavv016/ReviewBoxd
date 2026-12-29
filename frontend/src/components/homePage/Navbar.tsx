@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 import CreateAccountTrigger from "@/components/trigger/CreateAccount";
@@ -16,21 +17,51 @@ export default function Navbar() {
     const pathname = usePathname();
     const { data: session, status } = useSession();
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [scrolled, setScrolled] = useState(false);
 
     const closeMobileMenu = () => setMobileOpen(false);
+
+    const isContentHero = /^\/content\/(movie|tv)\/\d+\/?$/.test(pathname);
+    const isTransparent = !scrolled && !mobileOpen;
+
+    useEffect(() => {
+        const handleScroll = () => setScrolled(window.scrollY > 36);
+        handleScroll();
+        window.addEventListener("scroll", handleScroll, { passive: true });
+        return () => window.removeEventListener("scroll", handleScroll);
+    }, []);
 
     const username = session?.user?.username || session?.user?.email?.split("@")[0];
 
     return (
-        <header className="sticky top-0 z-50 w-full bg-[#0A0B0F]/85 backdrop-blur-xl border-b border-[#D4AF37]/20 text-[#F5F2EB] shadow-[0_4px_24px_rgba(0,0,0,0.45)]">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
+        <header
+            className={`${
+                isContentHero ? "fixed inset-x-0" : "sticky"
+            } top-0 z-50 w-full text-[#F5F2EB] transition-all duration-300 ${
+                isTransparent
+                    ? "bg-gradient-to-b from-[#0A0B0F]/65 via-[#0A0B0F]/25 to-transparent border-b border-transparent"
+                    : "bg-[#0A0B0F]/55 backdrop-blur-md border-b border-[#D4AF37]/20 shadow-[0_4px_24px_rgba(0,0,0,0.35)]"
+            }`}
+        >
+            <div className={`max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between ${isTransparent ? "drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]" : ""}`}>
                 {/* Logo */}
                 <Link
                     href="/"
-                    className="font-bold text-2xl sm:text-3xl md:text-4xl text-[#F5F2EB] tracking-tight hover:text-[#D4AF37] transition-colors"
+                    className="inline-flex items-center gap-2 sm:gap-2.5 font-bold text-2xl sm:text-3xl md:text-4xl text-[#F5F2EB] tracking-tight hover:text-[#D4AF37] transition-colors"
                     onClick={closeMobileMenu}
                 >
-                    Review<span className="text-[#D4AF37]">boxd</span>
+                    <Image
+                        src="/logo.svg"
+                        alt="Reviewboxd logo"
+                        width={36}
+                        height={36}
+                        priority
+                        unoptimized
+                        className="w-7 h-7 sm:w-8 sm:h-8 md:w-9 md:h-9 shrink-0 rounded-lg shadow-[0_2px_10px_rgba(212,175,55,0.25)]"
+                    />
+                    <span>
+                        Review<span className="text-[#D4AF37]">boxd</span>
+                    </span>
                 </Link>
 
                 {/* Desktop Navigation */}
