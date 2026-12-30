@@ -45,7 +45,7 @@ export default async function GuestHome() {
         .slice(0, 10);
     const username = session?.user?.username || session?.user?.email?.split("@")[0] || null;
 
-    const recentReviewsSubset = recentReviewsFull.slice(0, 6);
+    const recentReviewsSubset = recentReviewsFull.slice(0, 8);
     return (
         <div className="flex justify-center">
             <div className="w-full max-w-[1440px]">

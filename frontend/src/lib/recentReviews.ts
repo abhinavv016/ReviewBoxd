@@ -23,7 +23,7 @@ export async function getRecentReviews(): Promise<RecentReviewCardItem[]> {
             },
             orderBy: { updatedAt: "desc" },
             distinct: ["mediaId"],
-            take: 6,
+            take: 8,
             select: {
                 id: true,
                 content: true,

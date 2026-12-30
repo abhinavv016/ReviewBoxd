@@ -258,23 +258,25 @@ export default async function ContentPage({
                             )}
                         </div>
 
-                        <a
-                            href={trailerUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#14171F]/90 hover:bg-[#D4AF37] text-[#F5F2EB] hover:text-[#0A0B0F] px-3.5 py-2.5 text-xs sm:text-sm font-semibold tracking-wide transition-colors shadow-lg cursor-pointer"
-                        >
-                            <Play size={14} className="fill-current" />
-                            <span>Watch Trailer</span>
-                        </a>
+                        <div className="hidden sm:flex flex-col gap-3 w-full">
+                            <a
+                                href={trailerUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[#D4AF37]/40 bg-[#14171F]/90 hover:bg-[#D4AF37] text-[#F5F2EB] hover:text-[#0A0B0F] px-3.5 py-2.5 text-xs sm:text-sm font-semibold tracking-wide transition-colors shadow-lg cursor-pointer"
+                            >
+                                <Play size={14} className="fill-current" />
+                                <span>Watch Trailer</span>
+                            </a>
 
-                        <WhereToWatchBox
-                            mediaType={media_type}
-                            watchAvailability={watchAvailability}
-                            networks={networks}
-                            status={content.status || null}
-                            releaseDate={content.release_date || content.first_air_date || null}
-                        />
+                            <WhereToWatchBox
+                                mediaType={media_type}
+                                watchAvailability={watchAvailability}
+                                networks={networks}
+                                status={content.status || null}
+                                releaseDate={content.release_date || content.first_air_date || null}
+                            />
+                        </div>
                     </div>
 
                     {/* Middle: Details & Tabs */}
