@@ -4,11 +4,44 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcrypt";
 
+function sanitizeUsernameBase(email: string): string {
+    const raw = (email.split("@")[0] || "user").replace(/[^a-zA-Z0-9_.-]/g, "");
+    const trimmed = raw.slice(0, 24);
+    if (trimmed.length >= 3) return trimmed;
+    return `${trimmed || "user"}_${Math.floor(100 + Math.random() * 900)}`.slice(0, 24);
+}
+
+async function generateUniqueUsername(email: string): Promise<string> {
+    const base = sanitizeUsernameBase(email);
+    const existsBase = await prisma.user.findUnique({
+        where: { username: base },
+        select: { id: true },
+    });
+    if (!existsBase) return base;
+
+    for (let i = 0; i < 10; i++) {
+        const suffix = `_${Math.floor(1000 + Math.random() * 9000)}`;
+        const candidate = `${base.slice(0, 30 - suffix.length)}${suffix}`;
+        const exists = await prisma.user.findUnique({
+            where: { username: candidate },
+            select: { id: true },
+        });
+        if (!exists) return candidate;
+    }
+
+    return `user_${Date.now()}`.slice(0, 30);
+}
+
 export const authOptions: AuthOptions = {
     providers: [
         GoogleProvider({
             clientId: process.env.GOOGLE_CLIENT_ID!,
             clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+            authorization: {
+                params: {
+                    prompt: "select_account",
+                },
+            },
         }),
 
         CredentialsProvider({
@@ -30,9 +63,13 @@ export const authOptions: AuthOptions = {
                     throw new Error("No user found with this username");
                 }
 
+                if (!user.password) {
+                    throw new Error("This account uses Google Sign-In. Please continue with Google.");
+                }
+
                 const isValid = await bcrypt.compare(
                     credentials.password,
-                    user.password!
+                    user.password
                 );
                 if (!isValid) {
                     throw new Error("Invalid password");
@@ -58,26 +95,41 @@ export const authOptions: AuthOptions = {
     callbacks: {
         async signIn({ user, account }) {
             if (account?.provider === "google") {
-                const existing = await prisma.user.findUnique({
-                    where: { email: user.email! },
-                });
+                const email = user.email?.trim().toLowerCase();
+                if (!email) {
+                    console.error("[NextAuth][signIn] Google account returned no email");
+                    return false;
+                }
 
-                if (!existing) {
-                    await prisma.user.create({
-                        data: {
-                            email: user.email!,
-                            username: user.email!.split("@")[0],
-                        },
+                try {
+                    const existing = await prisma.user.findFirst({
+                        where: { email: { equals: email, mode: "insensitive" } },
+                        select: { id: true },
                     });
+
+                    if (!existing) {
+                        const username = await generateUniqueUsername(email);
+                        await prisma.user.create({
+                            data: {
+                                email,
+                                username,
+                            },
+                        });
+                    }
+                } catch (err) {
+                    console.error("[NextAuth][signIn] Failed to sync Google user:", err);
+                    return false;
                 }
             }
             return true;
         },
 
         async jwt({ token, user }) {
-            if (user) {
-                const dbUser = await prisma.user.findUnique({
-                    where: { email: user.email! },
+            if (user?.email) {
+                const email = user.email.trim().toLowerCase();
+                const dbUser = await prisma.user.findFirst({
+                    where: { email: { equals: email, mode: "insensitive" } },
+                    select: { id: true, username: true },
                 });
 
                 token.id = dbUser?.id ?? user.id;

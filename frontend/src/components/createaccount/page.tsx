@@ -317,11 +317,11 @@ export default function CreateAccount({ onClose }: AccountProps) {
                             <button
                                 type="button"
                                 onClick={() =>
-                                    signIn("google", {
-                                        prompt: "select_account",
-                                        callbackUrl: "/",
-                                        redirect: true,
-                                    })
+                                    signIn(
+                                        "google",
+                                        { callbackUrl: "/", redirect: true },
+                                        { prompt: "select_account" }
+                                    )
                                 }
                                 className="flex items-center justify-center gap-2.5 w-full py-2.5 px-4 bg-[#F5F2EB] hover:bg-white text-[#0A0B0F] font-semibold rounded-md shadow transition-colors cursor-pointer text-sm"
                             >
